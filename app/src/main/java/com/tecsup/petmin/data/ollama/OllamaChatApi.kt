@@ -64,8 +64,13 @@ class OkHttpOllamaChatApi(
                     throw OllamaChatException("Ollama devolvió una respuesta vacía. Inténtalo de nuevo.")
                 }
                 try {
-                    JSONObject(body).getJSONObject("message").getString("content").trim()
-                        .takeIf(String::isNotEmpty)
+                    val message = JSONObject(body).getJSONObject("message")
+                    if (message.opt("role") != "assistant") {
+                        throw OllamaChatException("Ollama devolvió una respuesta con un rol inválido. Inténtalo de nuevo.")
+                    }
+                    val content = message.opt("content") as? String
+                        ?: throw OllamaChatException("Ollama devolvió una respuesta sin texto válido. Inténtalo de nuevo.")
+                    content.trim().takeIf(String::isNotEmpty)
                         ?: throw OllamaChatException("Ollama devolvió una respuesta vacía. Inténtalo de nuevo.")
                 } catch (exception: JSONException) {
                     throw OllamaChatException("No se pudo interpretar la respuesta de Ollama.", exception)
