@@ -1,0 +1,28 @@
+
+name: PetMin - Prueba de automatizacion
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verificar:
+    name: Verificar entorno de automatizacion
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Descargar codigo PetMin
+        uses: actions/checkout@v4
+
+      - name: Verificar repositorio
+        shell: bash
+        run: |
+          echo "Iniciando automatizacion de PetMin"
+          echo "Repositorio: $GITHUB_REPOSITORY"
+          echo "Commit: $GITHUB_SHA"
+          test -f AGENTS.md
+          test -f gradlew
+          test -f app/build.gradle.kts
+          echo "Estructura basica de PetMin verificada"
