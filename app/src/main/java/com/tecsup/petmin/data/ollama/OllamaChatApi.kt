@@ -40,6 +40,9 @@ class OkHttpOllamaChatApi(
         val requestBody = JSONObject()
             .put("model", model)
             .put("stream", false)
+            .put("options", JSONObject()
+                .put("temperature", 0.4)
+                .put("num_predict", 160))
             .put("messages", JSONArray().apply {
                 messages.forEach { message ->
                     put(JSONObject().put("role", message.role).put("content", message.content))

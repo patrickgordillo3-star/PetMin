@@ -42,6 +42,22 @@ class LearnViewModelTest {
     }
 
     @Test
+    fun removesSimpleMarkdownFromDisplayedTutorAnswerAndKeepsItConcise() = runTest {
+        val viewModel = LearnViewModel(FakeChatRepository {
+            "## Hidratación\nOfrece **agua fresca y limpia** todos los días. Mantén su recipiente accesible. Si deja de beber, consulta a un veterinario."
+        })
+        viewModel.updateQuestion("Tengo un perrito")
+
+        viewModel.sendQuestion()
+
+        val answer = viewModel.uiState.value.messages.last().content
+        assertFalse(answer.contains("**"))
+        assertFalse(answer.contains("##"))
+        assertEquals("Hidratación\nOfrece agua fresca y limpia todos los días. Mantén su recipiente accesible. Si deja de beber, consulta a un veterinario.", answer)
+        assertTrue(answer.split(Regex("[.!?]+\\s*")).count { it.isNotBlank() } <= 3)
+    }
+
+    @Test
     fun blankQuestionIsIgnored() = runTest {
         val viewModel = LearnViewModel(FakeChatRepository { error("No debe llamar al repositorio") })
         viewModel.updateQuestion("  ")
