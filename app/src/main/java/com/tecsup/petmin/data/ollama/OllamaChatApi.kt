@@ -1,0 +1,88 @@
+package com.tecsup.petmin.data.ollama
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+import java.io.IOException
+import java.io.InterruptedIOException
+import java.util.concurrent.TimeUnit
+
+data class OllamaChatMessage(val role: String, val content: String)
+
+interface OllamaChatApi {
+    suspend fun chat(messages: List<OllamaChatMessage>): String
+}
+
+class OllamaChatException(
+    val userMessage: String,
+    cause: Throwable? = null
+) : Exception(userMessage, cause)
+
+class OkHttpOllamaChatApi(
+    private val baseUrl: String = OllamaConfig.baseUrl,
+    private val model: String = OllamaConfig.model,
+    private val client: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(5, TimeUnit.SECONDS)
+        .readTimeout(120, TimeUnit.SECONDS)
+        .callTimeout(120, TimeUnit.SECONDS)
+        .build()
+) : OllamaChatApi {
+    override suspend fun chat(messages: List<OllamaChatMessage>): String = withContext(Dispatchers.IO) {
+        val endpoint = (baseUrl.trim().trimEnd('/') + "/api/chat").toHttpUrlOrNull()
+            ?: throw OllamaChatException("La dirección de Ollama no es válida.")
+        val requestBody = JSONObject()
+            .put("model", model)
+            .put("stream", false)
+            .put("messages", JSONArray().apply {
+                messages.forEach { message ->
+                    put(JSONObject().put("role", message.role).put("content", message.content))
+                }
+            })
+            .toString()
+            .toRequestBody("application/json; charset=utf-8".toMediaType())
+        val request = Request.Builder().url(endpoint).post(requestBody).build()
+
+        try {
+            client.newCall(request).execute().use { response ->
+                val body = response.body?.string()
+                if (!response.isSuccessful) {
+                    val message = if (response.code == 404) {
+                        "Ollama no encontró el modelo configurado. Verifica que $model esté instalado."
+                    } else {
+                        "Ollama respondió con un error HTTP (${response.code}). Inténtalo de nuevo."
+                    }
+                    throw OllamaChatException(message)
+                }
+                if (body.isNullOrBlank()) {
+                    throw OllamaChatException("Ollama devolvió una respuesta vacía. Inténtalo de nuevo.")
+                }
+                try {
+                    JSONObject(body).getJSONObject("message").getString("content").trim()
+                        .takeIf(String::isNotEmpty)
+                        ?: throw OllamaChatException("Ollama devolvió una respuesta vacía. Inténtalo de nuevo.")
+                } catch (exception: JSONException) {
+                    throw OllamaChatException("No se pudo interpretar la respuesta de Ollama.", exception)
+                }
+            }
+        } catch (exception: OllamaChatException) {
+            throw exception
+        } catch (exception: InterruptedIOException) {
+            throw OllamaChatException(
+                "Ollama tardó demasiado en responder. Comprueba que el modelo esté activo e inténtalo de nuevo.",
+                exception
+            )
+        } catch (exception: IOException) {
+            throw OllamaChatException(
+                "No se pudo conectar con Ollama. Comprueba que esté abierto en el equipo anfitrión.",
+                exception
+            )
+        }
+    }
+}

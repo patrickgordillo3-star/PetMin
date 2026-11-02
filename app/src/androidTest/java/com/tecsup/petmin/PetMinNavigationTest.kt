@@ -21,7 +21,8 @@ class PetMinNavigationTest {
         composeRule.onNodeWithText("No hay horarios configurados").assertIsDisplayed()
 
         composeRule.onNodeWithText("Aprender").performClick()
-        composeRule.onNodeWithText("Pregunta educativa").assertIsDisplayed()
+        composeRule.onNodeWithText("Pregunta a PetMin").assertIsDisplayed()
+        composeRule.onNodeWithText("Aún no hay una conversación. Escribe una pregunta para empezar.").assertIsDisplayed()
 
         composeRule.onNodeWithText("Perfil").performClick()
         composeRule.onNodeWithText("Tu mascota").assertIsDisplayed()

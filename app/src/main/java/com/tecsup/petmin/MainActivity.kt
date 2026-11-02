@@ -42,8 +42,8 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -67,6 +67,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tecsup.petmin.data.FeedingScheduleEntity
 import com.tecsup.petmin.data.PetMinDatabase
 import com.tecsup.petmin.data.PetMinRepository
+import com.tecsup.petmin.data.ollama.DefaultOllamaChatRepository
+import com.tecsup.petmin.data.ollama.OkHttpOllamaChatApi
+import com.tecsup.petmin.data.ollama.OllamaConfig
 import com.tecsup.petmin.data.PetProfileEntity
 import com.tecsup.petmin.ui.theme.PetBackground
 import com.tecsup.petmin.ui.theme.PetBlue
@@ -78,6 +81,8 @@ import com.tecsup.petmin.ui.theme.PetSecondaryText
 import com.tecsup.petmin.ui.theme.PetText
 import com.tecsup.petmin.viewmodel.FeedingUiState
 import com.tecsup.petmin.viewmodel.FeedingViewModel
+import com.tecsup.petmin.viewmodel.LearnUiState
+import com.tecsup.petmin.viewmodel.LearnViewModel
 import com.tecsup.petmin.viewmodel.PetMinViewModelFactory
 import com.tecsup.petmin.viewmodel.PetProfileUiState
 import com.tecsup.petmin.viewmodel.PetProfileViewModel
@@ -105,11 +110,18 @@ private fun PetMinApp() {
         val database = PetMinDatabase.getInstance(context)
         PetMinRepository(database.petProfileDao(), database.feedingScheduleDao())
     }
-    val factory = remember(repository) { PetMinViewModelFactory(repository) }
+    val learnRepository = remember {
+        DefaultOllamaChatRepository(
+            OkHttpOllamaChatApi(baseUrl = OllamaConfig.baseUrl, model = OllamaConfig.model)
+        )
+    }
+    val factory = remember(repository, learnRepository) { PetMinViewModelFactory(repository, learnRepository) }
     val profileViewModel: PetProfileViewModel = viewModel(factory = factory)
     val feedingViewModel: FeedingViewModel = viewModel(factory = factory)
+    val learnViewModel: LearnViewModel = viewModel(factory = factory)
     val profileState by profileViewModel.uiState.collectAsStateWithLifecycle()
     val feedingState by feedingViewModel.uiState.collectAsStateWithLifecycle()
+    val learnState by learnViewModel.uiState.collectAsStateWithLifecycle()
     Scaffold(
         containerColor = PetBackground,
         topBar = { ScreenHeader(selected) },
@@ -140,7 +152,9 @@ private fun PetMinApp() {
             profileState = profileState,
             feedingState = feedingState,
             profileViewModel = profileViewModel,
-            feedingViewModel = feedingViewModel
+            feedingViewModel = feedingViewModel,
+            learnState = learnState,
+            learnViewModel = learnViewModel
         )
     }
 }
@@ -174,7 +188,9 @@ private fun ScreenContent(
     profileState: PetProfileUiState,
     feedingState: FeedingUiState,
     profileViewModel: PetProfileViewModel,
-    feedingViewModel: FeedingViewModel
+    feedingViewModel: FeedingViewModel,
+    learnState: LearnUiState,
+    learnViewModel: LearnViewModel
 ) {
     Column(
         modifier.fillMaxSize()
@@ -194,7 +210,12 @@ private fun ScreenContent(
                 onDelete = feedingViewModel::deleteSchedule,
                 onCancel = feedingViewModel::cancelEditing
             )
-            PetTab.Learn -> LearnScreen()
+            PetTab.Learn -> LearnScreen(
+                state = learnState,
+                onQuestionChange = learnViewModel::updateQuestion,
+                onSendQuestion = learnViewModel::sendQuestion,
+                onRetry = learnViewModel::retryLastQuestion
+            )
             PetTab.Profile -> ProfileScreen(
                 state = profileState,
                 onNameChange = profileViewModel::updateName,
@@ -385,8 +406,84 @@ private fun FeedingScreen(
 }
 
 @Composable
-private fun LearnScreen() {
+private fun LearnScreen(
+    state: LearnUiState,
+    onQuestionChange: (String) -> Unit,
+    onSendQuestion: () -> Unit,
+    onRetry: () -> Unit
+) {
     var selectedAnswer by rememberSaveable { mutableIntStateOf(-1) }
+    SectionHeading("Pregunta a PetMin")
+    ContentCard {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                "Resuelve tus dudas sobre el cuidado de perros y gatos reales.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = PetSecondaryText
+            )
+            if (state.messages.isEmpty()) {
+                Text(
+                    "Aún no hay una conversación. Escribe una pregunta para empezar.",
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = PetSecondaryText
+                )
+            }
+            state.messages.forEach { message ->
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (message.role == "user") Color(0xFFEAF5FC) else Color(0xFFF4FAFD)
+                ) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            if (message.role == "user") "Tú" else "PetMin",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = PetBlue,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(message.content, style = MaterialTheme.typography.bodyLarge, color = PetText)
+                    }
+                }
+            }
+            if (state.isResponding) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp), color = PetBlue, strokeWidth = 2.dp)
+                    Text("PetMin está preparando una respuesta...", style = MaterialTheme.typography.bodyMedium, color = PetSecondaryText)
+                }
+            }
+            state.errorMessage?.let { error ->
+                Text(error, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                OutlinedButton(
+                    onClick = onRetry,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    enabled = !state.isResponding
+                ) { Text("Reintentar") }
+            }
+            OutlinedTextField(
+                value = state.question,
+                onValueChange = onQuestionChange,
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Tu pregunta") },
+                placeholder = { Text("Por ejemplo: ¿por qué necesita agua limpia?") },
+                enabled = !state.isResponding,
+                minLines = 2,
+                maxLines = 4
+            )
+            Button(
+                onClick = onSendQuestion,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                enabled = !state.isResponding && state.question.isNotBlank(),
+                colors = ButtonDefaults.buttonColors(containerColor = PetBlue)
+            ) { Text("Enviar pregunta", style = MaterialTheme.typography.labelLarge) }
+        }
+    }
+
+    SectionHeading("Pregunta educativa")
     ContentCard(containerColor = Color(0xFFEAF5FC)) {
         Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Text("Pregunta educativa", style = MaterialTheme.typography.labelLarge, color = PetBlue)

@@ -1,0 +1,88 @@
+package com.tecsup.petmin.data.ollama
+
+import kotlinx.coroutines.runBlocking
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import okhttp3.OkHttpClient
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.concurrent.TimeUnit
+
+class OllamaChatApiTest {
+    @Test
+    fun postsChatRequestAndParsesAssistantMessage() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            server.enqueue(
+                MockResponse.Builder()
+                    .code(200)
+                    .body("""{"model":"petmin-educador:latest","message":{"role":"assistant","content":"El agua limpia debe estar disponible."},"done":true}""")
+                    .build()
+            )
+            val api = OkHttpOllamaChatApi(server.url("/").toString(), "petmin-educador:latest")
+
+            val answer = api.chat(listOf(OllamaChatMessage("user", "¿Cómo cuido su hidratación?")))
+
+            assertEquals("El agua limpia debe estar disponible.", answer)
+            val request = server.takeRequest(1, TimeUnit.SECONDS) ?: error("No se recibió solicitud HTTP")
+            assertEquals("POST", request.method)
+            assertEquals("/api/chat", request.url.encodedPath)
+            val payload = JSONObject(requireNotNull(request.body).utf8())
+            assertEquals("petmin-educador:latest", payload.getString("model"))
+            assertEquals(false, payload.getBoolean("stream"))
+            assertEquals("¿Cómo cuido su hidratación?", payload.getJSONArray("messages").getJSONObject(0).getString("content"))
+        }
+    }
+
+    @Test
+    fun turnsHttpErrorsIntoVisibleOllamaException() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            server.enqueue(MockResponse.Builder().code(404).body("model not found").build())
+            val api = OkHttpOllamaChatApi(
+                baseUrl = server.url("/").toString(),
+                model = "petmin-educador:latest",
+                client = OkHttpClient.Builder().callTimeout(2, TimeUnit.SECONDS).build()
+            )
+
+            try {
+                api.chat(listOf(OllamaChatMessage("user", "¿Qué necesita un gato?")))
+                error("Se esperaba un error HTTP")
+            } catch (exception: OllamaChatException) {
+                assertTrue(exception.userMessage.contains("no encontró el modelo"))
+            }
+        }
+    }
+
+    @Test
+    fun turnsHttpTimeoutIntoVisibleOllamaException() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            server.enqueue(
+                MockResponse.Builder()
+                    .code(200)
+                    .headersDelay(500, TimeUnit.MILLISECONDS)
+                    .body("{\"message\":{\"content\":\"respuesta\"}}")
+                    .build()
+            )
+            val api = OkHttpOllamaChatApi(
+                baseUrl = server.url("/").toString(),
+                model = "petmin-educador:latest",
+                client = OkHttpClient.Builder()
+                    .connectTimeout(1, TimeUnit.SECONDS)
+                    .readTimeout(100, TimeUnit.MILLISECONDS)
+                    .callTimeout(1, TimeUnit.SECONDS)
+                    .build()
+            )
+
+            try {
+                api.chat(listOf(OllamaChatMessage("user", "Pregunta educativa")))
+                error("Se esperaba un tiempo de espera")
+            } catch (exception: OllamaChatException) {
+                assertTrue(exception.userMessage.contains("tardó demasiado"))
+            }
+        }
+    }
+}
