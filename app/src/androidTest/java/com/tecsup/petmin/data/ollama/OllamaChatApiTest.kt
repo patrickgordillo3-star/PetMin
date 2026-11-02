@@ -32,6 +32,8 @@ class OllamaChatApiTest {
             val payload = JSONObject(requireNotNull(request.body).utf8())
             assertEquals("petmin-educador:latest", payload.getString("model"))
             assertEquals(false, payload.getBoolean("stream"))
+            assertEquals(0.4, payload.getJSONObject("options").getDouble("temperature"), 0.0)
+            assertEquals(160, payload.getJSONObject("options").getInt("num_predict"))
             assertEquals("¿Cómo cuido su hidratación?", payload.getJSONArray("messages").getJSONObject(0).getString("content"))
         }
     }

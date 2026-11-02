@@ -51,7 +51,7 @@ class LearnViewModel(private val repository: OllamaChatRepository) : ViewModel()
     private fun requestResponse(conversation: List<OllamaChatMessage>) {
         viewModelScope.launch {
             try {
-                val answer = repository.sendConversation(conversation).trim()
+                val answer = normalizeTutorAnswer(repository.sendConversation(conversation))
                 if (answer.isEmpty()) throw OllamaChatException("Ollama devolvió una respuesta vacía. Inténtalo de nuevo.")
                 _uiState.value = _uiState.value.copy(
                     messages = _uiState.value.messages + OllamaChatMessage(role = "assistant", content = answer),
@@ -70,4 +70,9 @@ class LearnViewModel(private val repository: OllamaChatRepository) : ViewModel()
             }
         }
     }
+
+    private fun normalizeTutorAnswer(answer: String): String = answer.trim()
+        .replace(Regex("\\*{1,2}([^*]+)\\*{1,2}")) { it.groupValues[1] }
+        .replace(Regex("(?m)^\\s{0,3}#{1,6}\\s*"), "")
+        .replace(Regex("(?m)^\\s*[-+]\\s+"), "")
 }
