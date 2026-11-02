@@ -1,0 +1,23 @@
+*.iml
+.gradle/
+.kotlin/
+.idea/
+**/build/
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+.DS_Store
+
+# Local service configuration and credentials
+.env
+.env.*
+!.env.example
+secrets.properties
+keystore.properties
+google-services.json
+credentials.json
+*.jks
+*.keystore
+*.p12
+*.key
