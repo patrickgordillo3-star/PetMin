@@ -64,7 +64,11 @@ class OkHttpOllamaChatApi(
                     throw OllamaChatException("Ollama devolvió una respuesta vacía. Inténtalo de nuevo.")
                 }
                 try {
-                    JSONObject(body).getJSONObject("message").getString("content").trim()
+                    val content = JSONObject(body).getJSONObject("message").get("content")
+                    if (content !is String) {
+                        throw OllamaChatException("Ollama devolvió una respuesta con un formato no válido.")
+                    }
+                    content.trim()
                         .takeIf(String::isNotEmpty)
                         ?: throw OllamaChatException("Ollama devolvió una respuesta vacía. Inténtalo de nuevo.")
                 } catch (exception: JSONException) {
