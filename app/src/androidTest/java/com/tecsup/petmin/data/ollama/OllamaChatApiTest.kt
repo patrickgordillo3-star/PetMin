@@ -37,6 +37,49 @@ class OllamaChatApiTest {
     }
 
     @Test
+    fun rejectsMessageWithNonAssistantRole() = runBlocking {
+        assertInvalidResponse(
+            """{"message":{"role":"user","content":"No soy el tutor."}}""",
+            "rol inválido"
+        )
+    }
+
+    @Test
+    fun rejectsMessageWithoutRole() = runBlocking {
+        assertInvalidResponse(
+            """{"message":{"content":"Respuesta sin rol."}}""",
+            "rol inválido"
+        )
+    }
+
+    @Test
+    fun rejectsNonTextOrBlankAssistantContent() = runBlocking {
+        assertInvalidResponse(
+            """{"message":{"role":"assistant","content":42}}""",
+            "sin texto válido"
+        )
+        assertInvalidResponse(
+            """{"message":{"role":"assistant","content":"   "}}""",
+            "respuesta vacía"
+        )
+    }
+
+    private suspend fun assertInvalidResponse(body: String, expectedMessage: String) {
+        MockWebServer().use { server ->
+            server.start()
+            server.enqueue(MockResponse.Builder().code(200).body(body).build())
+            val api = OkHttpOllamaChatApi(server.url("/").toString(), "petmin-educador:latest")
+
+            try {
+                api.chat(listOf(OllamaChatMessage("user", "Pregunta")))
+                error("Se esperaba una respuesta inválida")
+            } catch (exception: OllamaChatException) {
+                assertTrue(exception.userMessage.contains(expectedMessage))
+            }
+        }
+    }
+
+    @Test
     fun turnsHttpErrorsIntoVisibleOllamaException() = runBlocking {
         MockWebServer().use { server ->
             server.start()
