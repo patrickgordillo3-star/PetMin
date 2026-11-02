@@ -63,6 +63,7 @@ class LearnViewModelTest {
 
         assertNotNull(viewModel.uiState.value.errorMessage)
         assertEquals(1, viewModel.uiState.value.messages.size)
+        assertEquals("user", viewModel.uiState.value.messages.single().role)
         viewModel.retryLastQuestion()
 
         assertEquals(2, calls)

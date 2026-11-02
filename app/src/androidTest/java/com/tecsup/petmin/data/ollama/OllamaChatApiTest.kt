@@ -57,6 +57,30 @@ class OllamaChatApiTest {
     }
 
     @Test
+    fun rejectsNonTextMessageContent() = runBlocking {
+        val invalidContents = listOf("{}", "[]", "42", "true", "null")
+        invalidContents.forEach { content ->
+            MockWebServer().use { server ->
+                server.start()
+                server.enqueue(
+                    MockResponse.Builder()
+                        .code(200)
+                        .body("{\"message\":{\"content\":$content}}")
+                        .build()
+                )
+                val api = OkHttpOllamaChatApi(server.url("/").toString(), "petmin-educador:latest")
+
+                try {
+                    api.chat(listOf(OllamaChatMessage("user", "Pregunta educativa")))
+                    error("Se esperaba OllamaChatException para content=$content")
+                } catch (exception: OllamaChatException) {
+                    assertTrue(exception.userMessage.contains("formato no válido"))
+                }
+            }
+        }
+    }
+
+    @Test
     fun turnsHttpTimeoutIntoVisibleOllamaException() = runBlocking {
         MockWebServer().use { server ->
             server.start()
