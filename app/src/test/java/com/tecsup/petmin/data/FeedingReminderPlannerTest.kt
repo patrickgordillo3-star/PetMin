@@ -1,0 +1,71 @@
+package com.tecsup.petmin.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import java.util.Calendar
+import java.util.TimeZone
+
+class FeedingReminderPlannerTest {
+    private val zone = TimeZone.getTimeZone("America/Lima")
+
+    @Test fun mealAt1530ProducesReminderAt1500() {
+        val now = calendar(2026, Calendar.JUNE, 18, 12, 0).timeInMillis
+        val result = FeedingReminderPlanner.next(FeedingScheduleEntity(id = 3, timeMinutes = 15 * 60 + 30, amountGrams = 40), now, zone)
+        assertEquals(calendar(2026, Calendar.JUNE, 18, 15, 0).timeInMillis, result.reminderAtEpochMillis)
+        assertEquals(calendar(2026, Calendar.JUNE, 18, 15, 30).timeInMillis, result.scheduledAtEpochMillis)
+    }
+
+    @Test fun reminderForAfterMidnightMealCanFallOnPreviousDate() {
+        val now = calendar(2026, Calendar.JUNE, 18, 23, 30).timeInMillis
+        val result = FeedingReminderPlanner.next(FeedingScheduleEntity(id = 4, timeMinutes = 15, amountGrams = 30), now, zone)
+        assertEquals(calendar(2026, Calendar.JUNE, 18, 23, 45).timeInMillis, result.reminderAtEpochMillis)
+        assertEquals(calendar(2026, Calendar.JUNE, 19, 0, 15).timeInMillis, result.scheduledAtEpochMillis)
+    }
+
+    @Test fun mondayOnlyRoutineSkipsSundayAndUsesMondayReminder() {
+        val now = calendar(2026, Calendar.JUNE, 21, 22, 0).timeInMillis // Sunday
+        val monday = FeedingScheduleEntity(
+            id = 7,
+            timeMinutes = 7 * 60,
+            amountGrams = 40,
+            daysOfWeekMask = DayOfWeekMask.fromDays(setOf(1))
+        )
+        val result = FeedingReminderPlanner.next(monday, now, zone)
+        assertEquals(calendar(2026, Calendar.JUNE, 22, 7, 0).timeInMillis, result.scheduledAtEpochMillis)
+        assertEquals(calendar(2026, Calendar.JUNE, 22, 6, 30).timeInMillis, result.reminderAtEpochMillis)
+    }
+
+    @Test fun sundayOnlyRoutineCanHaveASeparateSundayOccurrence() {
+        val now = calendar(2026, Calendar.JUNE, 16, 10, 0).timeInMillis // Tuesday
+        val sunday = FeedingScheduleEntity(
+            id = 8,
+            timeMinutes = 9 * 60,
+            amountGrams = 35,
+            daysOfWeekMask = DayOfWeekMask.fromDays(setOf(7))
+        )
+        val result = FeedingReminderPlanner.next(sunday, now, zone)
+        assertEquals(calendar(2026, Calendar.JUNE, 21, 9, 0).timeInMillis, result.scheduledAtEpochMillis)
+    }
+
+    @Test fun eachRoutineDateGetsItsOwnOccurrenceId() {
+        val monday = FeedingOccurrenceEntity.idFor(12L, calendar(2026, Calendar.JUNE, 22, 12, 0).timeInMillis)
+        val tuesday = FeedingOccurrenceEntity.idFor(12L, calendar(2026, Calendar.JUNE, 23, 12, 0).timeInMillis)
+        assertNotEquals(monday, tuesday)
+    }
+
+    @Test fun duplicateAlarmForSameLocalDateUsesSameOccurrenceId() {
+        val scheduledAt = calendar(2026, Calendar.JUNE, 22, 12, 0).timeInMillis
+        val duplicateDelivery = scheduledAt + 60_000
+        assertEquals(
+            FeedingOccurrenceEntity.idFor(12L, scheduledAt, zone),
+            FeedingOccurrenceEntity.idFor(12L, duplicateDelivery, zone)
+        )
+    }
+
+    private fun calendar(year: Int, month: Int, day: Int, hour: Int, minute: Int): Calendar = Calendar.getInstance(zone).apply {
+        set(year, month, day, hour, minute, 0)
+        set(Calendar.MILLISECOND, 0)
+    }
+
+    private fun assertNotEquals(expected: Any, actual: Any) = org.junit.Assert.assertNotEquals(expected, actual)
+}

@@ -5,9 +5,12 @@ PetMin es una aplicación Android educativa para promover el cuidado responsable
 ## Funcionalidades disponibles
 
 - **Perfil de mascota:** permite guardar, editar y eliminar nombre, especie y edad opcional en el dispositivo.
-- **Horarios de alimentación:** permite crear, editar y eliminar horarios y cantidades expresadas en gramos. Estos datos son una referencia organizativa; guardar un horario no dispensa alimento.
-- **Aprendizaje:** incluye una pregunta educativa, actividades familiares y un tutor conversacional conectado a Ollama. La respuesta del tutor proviene del servicio configurado; la aplicación muestra carga, errores y opción para reintentar.
-- **Persistencia local:** Room almacena el perfil y los horarios mediante DAOs y un repositorio, con ViewModels que exponen estado para la interfaz.
+- **Horarios de alimentación:** permite crear, editar, pausar, reactivar y eliminar rutinas diarias. Cada rutina conserva hora, gramos y el aviso educativo de 30 minutos. Los gramos los define la familia; la aplicación no calcula una ración veterinaria.
+- **Avisos educativos:** Android programa una alarma local inexacta para abrir la misión asociada a la próxima comida. La entrega depende de que Android conceda notificaciones y ejecute la alarma; no se promete precisión exacta.
+- **Misiones y progreso:** el cuestionario de cinco preguntas puede abrirse desde un aviso de comida. El avance queda asociado a una ocurrencia y se guarda en Room; una misión completada suma 10 puntos una sola vez. El perfil muestra puntos y misiones completadas.
+- **Historial:** la aplicación distingue misiones educativas de entregas físicas. No registra una entrega como real sin una confirmación válida del ESP32.
+- **Aprendizaje:** incluye actividades familiares y un tutor conversacional conectado a Ollama. La respuesta del tutor proviene del servicio configurado; la aplicación muestra carga, errores y opción para reintentar.
+- **Persistencia local:** Room almacena perfil, rutinas, configuración no sensible del dispensador y ocurrencias/misiones mediante DAOs y repositorios, con ViewModels y StateFlow.
 
 La aplicación está construida con Kotlin, Jetpack Compose y Material 3. La arquitectura existente organiza la presentación con MVVM y el acceso a datos y servicios mediante repositorios.
 
@@ -55,6 +58,35 @@ Estos son comandos disponibles; no implican que las pruebas se hayan ejecutado n
 
 ## Estado y pendientes
 
-La integración con ESP32 y el dispensador **no está implementada**. La aplicación no se conecta al dispositivo, no recibe mediciones ni confirma entregas de alimento. El tutor educativo de Ollama no controla ni puede controlar directamente el dispensador.
+### Mi dispensador: preparación de integración
 
-Para completar la entrega TECSUP queda pendiente preparar un video narrado de 3 a 5 minutos que muestre el funcionamiento real del tutor educativo.
+Alimentación incluye la pantalla **Configurar dispensador** y una arquitectura MVVM/StateFlow con repositorio, persistencia Room versionada y una interfaz `Esp32Transport` independiente de la pantalla. La interfaz representa los estados No configurado, Buscando, Conectando, Conectado, Desconectado y Error. La configuración local guarda únicamente un nombre y una dirección; no solicita ni almacena contraseñas Wi-Fi.
+
+La comunicación física **sigue deshabilitada**. El transporte de la aplicación informa que el firmware/protocolo falta y nunca devuelve una sesión conectada. Solo se muestra Conectado cuando el contrato de transporte entrega una respuesta autenticada válida. El simulador vive únicamente en las pruebas automatizadas. No hay controles de motor, dispensación, sensores ni acciones automáticas. El tutor Ollama no controla el dispensador.
+
+Antes de implementar un transporte real hacen falta estos datos del hardware y del firmware:
+
+- Modelo exacto de placa ESP32 y versión/estado del firmware.
+- Modo Wi-Fi (por ejemplo, red local existente o punto de acceso propio) y método de descubrimiento/dirección local.
+- Protocolo y formato de mensajes acordados, incluidos respuesta de salud y comprobación de conexión.
+- Mecanismo de emparejamiento y autenticación de dispositivo, gestión/renovación de credenciales y protección contra repetición.
+- Mecanismo de dispensación (tipo de motor/servo), límites seguros definidos en firmware y qué sensores confirman estado o entrega.
+
+### Rutinas gamificadas — estado actual de las fases A–D
+
+- Alimentación permite guardar varias rutinas con nombre, hora de 24 horas, gramos, repetición de lunes a domingo y estado activo. Las tarjetas se ordenan por hora y permiten editar, pausar y eliminar. La migración Room v4→v5 añade nombre y días a los horarios existentes sin borrar datos; los registros antiguos pasan a llamarse “Comida” y repetirse todos los días. La migración v5→v6 normaliza el esquema preservando las filas existentes.
+- `FeedingReminderPlanner` calcula comidas según días seleccionados y zona horaria local. Cada rutina y fecha local tiene una identidad de ocurrencia distinta; cada aviso abre su misión, y la finalización otorga puntos una sola vez. Las notificaciones se actualizan al editar o activar, y se cancelan al pausar o borrar.
+- Room v2→v3 añade estado activo, asociación opcional con mascota, anticipación del aviso (30 minutos) y marcas de tiempo; v3→v4 crea `feeding_occurrences` con estado de misión, avance, finalización y puntos.
+- La alarma usa `AlarmManager.setAndAllowWhileIdle`, que no requiere permiso de alarmas exactas. El aviso se calcula con el calendario y la zona horaria local; se reprograma al añadir, editar, pausar o eliminar una rutina y tras `BOOT_COMPLETED`, `TIME_SET` y `TIMEZONE_CHANGED`. Permiso denegado significa que el horario se guarda, pero el aviso no se programa. Android puede retrasar alarmas inexactas.
+- Al abrir una notificación, PetMin navega a Aprender y crea/recupera la ocurrencia concreta. La misión registra cada respuesta correcta para recuperar el avance tras cerrar la app. La finalización con cinco respuestas correctas otorga 10 puntos solo en la primera finalización.
+- Inicio y Alimentación muestran la próxima comida activa real. El historial diferencia el progreso de misiones de entregas físicas; no inventa ninguna entrega. La misión es opcional y la rutina no acciona el dispensador: la familia puede alimentar a la mascota sin que el niño complete las preguntas.
+
+### Límites de seguridad y firmware
+
+El flujo Android todavía no incluye autenticación adulta comprobable ni solicitud/operación física. Completar una misión solo otorga puntos educativos. No habilita ni manda una orden al servo. La rutina local es un recordatorio para la familia y no garantiza alimento si el teléfono o Android no entrega el aviso.
+
+El brief aporta una propuesta de conexiones (SG90 GPIO 18, HX711 DT 21/SCK 22, RC522 SPI y buzzer GPIO 15), pero el modelo de placa y el montaje eléctrico no se verificaron en el dispositivo físico. Antes de energizarlo, confirmar placa, fuente del servo, tierra común, niveles eléctricos, calibración de balanza y cableado. No se generaron endpoints ni comandos de dispensación.
+
+Para la fase E hacen falta firmware compatible, método de emparejamiento/autenticación adulta, protocolo de operaciones idempotentes, límites y controles de seguridad que corran en el ESP32. Para F hacen falta pruebas físicas de sensor, reinicio, desconexión, operación duplicada, atasco y confirmación de entrega. El simulador de transporte sigue solo en pruebas.
+
+Las migraciones Room v1→v2→v3→v4 son explícitas y no usan fallback destructivo. Para completar la entrega TECSUP queda pendiente preparar un video narrado de 3 a 5 minutos que muestre el funcionamiento real del tutor educativo.

@@ -32,7 +32,52 @@ class OllamaChatApiTest {
             val payload = JSONObject(requireNotNull(request.body).utf8())
             assertEquals("petmin-educador:latest", payload.getString("model"))
             assertEquals(false, payload.getBoolean("stream"))
+            assertEquals(0.4, payload.getJSONObject("options").getDouble("temperature"), 0.0)
+            assertEquals(160, payload.getJSONObject("options").getInt("num_predict"))
             assertEquals("¿Cómo cuido su hidratación?", payload.getJSONArray("messages").getJSONObject(0).getString("content"))
+        }
+    }
+
+    @Test
+    fun rejectsMessageWithNonAssistantRole() = runBlocking {
+        assertInvalidResponse(
+            """{"message":{"role":"user","content":"No soy el tutor."}}""",
+            "rol inválido"
+        )
+    }
+
+    @Test
+    fun rejectsMessageWithoutRole() = runBlocking {
+        assertInvalidResponse(
+            """{"message":{"content":"Respuesta sin rol."}}""",
+            "rol inválido"
+        )
+    }
+
+    @Test
+    fun rejectsNonTextOrBlankAssistantContent() = runBlocking {
+        assertInvalidResponse(
+            """{"message":{"role":"assistant","content":42}}""",
+            "formato no válido"
+        )
+        assertInvalidResponse(
+            """{"message":{"role":"assistant","content":"   "}}""",
+            "respuesta vacía"
+        )
+    }
+
+    private suspend fun assertInvalidResponse(body: String, expectedMessage: String) {
+        MockWebServer().use { server ->
+            server.start()
+            server.enqueue(MockResponse.Builder().code(200).body(body).build())
+            val api = OkHttpOllamaChatApi(server.url("/").toString(), "petmin-educador:latest")
+
+            try {
+                api.chat(listOf(OllamaChatMessage("user", "Pregunta")))
+                error("Se esperaba una respuesta inválida")
+            } catch (exception: OllamaChatException) {
+                assertTrue(exception.userMessage.contains(expectedMessage))
+            }
         }
     }
 
@@ -52,6 +97,30 @@ class OllamaChatApiTest {
                 error("Se esperaba un error HTTP")
             } catch (exception: OllamaChatException) {
                 assertTrue(exception.userMessage.contains("no encontró el modelo"))
+            }
+        }
+    }
+
+    @Test
+    fun rejectsNonTextMessageContent() = runBlocking {
+        val invalidContents = listOf("{}", "[]", "42", "true", "null")
+        invalidContents.forEach { content ->
+            MockWebServer().use { server ->
+                server.start()
+                server.enqueue(
+                    MockResponse.Builder()
+                        .code(200)
+                        .body("{\"message\":{\"role\":\"assistant\",\"content\":$content}}")
+                        .build()
+                )
+                val api = OkHttpOllamaChatApi(server.url("/").toString(), "petmin-educador:latest")
+
+                try {
+                    api.chat(listOf(OllamaChatMessage("user", "Pregunta educativa")))
+                    error("Se esperaba OllamaChatException para content=$content")
+                } catch (exception: OllamaChatException) {
+                    assertTrue(exception.userMessage.contains("formato no válido"))
+                }
             }
         }
     }
