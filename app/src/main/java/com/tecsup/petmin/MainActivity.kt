@@ -33,6 +33,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Pets
@@ -45,6 +47,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -161,6 +164,7 @@ private enum class PetTab(val title: String, val icon: ImageVector) {
 private fun PetMinApp(missionLaunch: MealMissionLaunch? = null, onMissionConsumed: () -> Unit = {}) {
     var selected by rememberSaveable { mutableStateOf(PetTab.Home) }
     var showDispenserConfig by rememberSaveable { mutableStateOf(false) }
+    var isLearningGameOpen by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current.applicationContext
     val repository = remember {
         val database = PetMinDatabase.getInstance(context)
@@ -194,20 +198,41 @@ private fun PetMinApp(missionLaunch: MealMissionLaunch? = null, onMissionConsume
         missionLaunch?.let {
             selected = PetTab.Learn
             showDispenserConfig = false
+            isLearningGameOpen = true
             learnViewModel.startMission(it.scheduleId, it.scheduledAtEpochMillis, it.amountGrams)
             onMissionConsumed()
         }
     }
     Scaffold(
         containerColor = PetBackground,
-        topBar = { Column { PetMinBrand(); ScreenHeader(selected, showDispenserConfig) } },
+        topBar = {
+            Column {
+                PetMinBrand()
+                ScreenHeader(selected, showDispenserConfig, isLearningGameOpen)
+            }
+        },
+        floatingActionButton = {
+            if (selected == PetTab.Learn && !isLearningGameOpen) {
+                ExtendedFloatingActionButton(
+                    onClick = { isLearningGameOpen = true },
+                    icon = { Icon(Icons.Filled.SportsEsports, contentDescription = null) },
+                    text = { Text("Jugar") },
+                    containerColor = PetBlue,
+                    contentColor = Color.White
+                )
+            }
+        },
         bottomBar = {
             Surface(shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp), color = Color.White, shadowElevation = 8.dp) {
             NavigationBar(containerColor = Color.White, tonalElevation = 0.dp) {
                 PetTab.values().forEach { tab ->
                     NavigationBarItem(
                         selected = selected == tab,
-                        onClick = { selected = tab; showDispenserConfig = false },
+                        onClick = {
+                            selected = tab
+                            showDispenserConfig = false
+                            isLearningGameOpen = false
+                        },
                         icon = { Icon(tab.icon, contentDescription = null, modifier = Modifier.size(24.dp)) },
                         label = { Text(tab.title, style = MaterialTheme.typography.labelMedium) },
                         colors = NavigationBarItemDefaults.colors(
@@ -240,6 +265,8 @@ private fun PetMinApp(missionLaunch: MealMissionLaunch? = null, onMissionConsume
             },
             learnState = learnState,
             learnViewModel = learnViewModel,
+            isLearningGameOpen = isLearningGameOpen,
+            onCloseLearningGame = { isLearningGameOpen = false },
             dispenserState = dispenserState,
             dispenserViewModel = dispenserViewModel
         )
@@ -262,21 +289,46 @@ private fun PetMinBrand() {
 }
 
 @Composable
-private fun ScreenHeader(tab: PetTab, showDispenserConfig: Boolean = false) {
-    val (title, subtitle) = when (tab) {
-        PetTab.Home -> "Hola, familia" to "Cuidar y aprender empieza en casa"
-        PetTab.Feeding -> if (showDispenserConfig) "Configurar dispensador" to "Mi dispensador · preparación Wi-Fi local" else "Alimentación" to "Rutinas y actividad del dispensador"
-        PetTab.Learn -> "Aprende a cuidar" to "Ideas para el bienestar de tu mascota"
-        PetTab.Profile -> "Tu mascota" to "Información y aprendizaje familiar"
+private fun ScreenHeader(
+    tab: PetTab,
+    showDispenserConfig: Boolean = false,
+    isLearningGameOpen: Boolean = false
+) {
+    val (title, subtitle) = if (tab == PetTab.Learn && isLearningGameOpen) {
+        "Juego educativo" to "Aprendamos a cuidar a nuestras mascotas"
+    } else {
+        when (tab) {
+            PetTab.Home -> "Hola, familia" to "Cuidar y aprender empieza en casa"
+            PetTab.Feeding -> if (showDispenserConfig) {
+                "Configurar dispensador" to "Mi dispensador · preparación Wi-Fi local"
+            } else {
+                "Alimentación" to "Rutinas y actividad del dispensador"
+            }
+            PetTab.Learn -> "Aprende a cuidar" to "Ideas para el bienestar de tu mascota"
+            PetTab.Profile -> "Tu mascota" to "Información y aprendizaje familiar"
+        }
     }
+
     Surface(color = PetBackground) {
         Surface(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp),
             shape = RoundedCornerShape(24.dp),
-            color = when (tab) { PetTab.Home -> PetSky; PetTab.Feeding -> PetMint; PetTab.Learn -> PetLilac; PetTab.Profile -> PetPeach }
+            color = when (tab) {
+                PetTab.Home -> PetSky
+                PetTab.Feeding -> PetMint
+                PetTab.Learn -> PetLilac
+                PetTab.Profile -> PetPeach
+            }
         ) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                PetDog(Modifier.size(width = 48.dp, height = 60.dp), if (tab == PetTab.Learn) DogMood.Happy else DogMood.Neutral)
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                PetDog(
+                    Modifier.size(width = 48.dp, height = 60.dp),
+                    if (tab == PetTab.Learn) DogMood.Happy else DogMood.Neutral
+                )
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(title, style = MaterialTheme.typography.titleLarge, color = PetText, fontWeight = FontWeight.Bold)
                     Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = PetSecondaryText)
@@ -328,13 +380,16 @@ private fun ScreenContent(
     onRequestNotifications: () -> Unit,
     learnState: LearnUiState,
     learnViewModel: LearnViewModel,
+    isLearningGameOpen: Boolean,
+    onCloseLearningGame: () -> Unit,
     dispenserState: DispenserUiState,
     dispenserViewModel: DispenserViewModel
 ) {
     Column(
         modifier.fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 16.dp)
+            .padding(bottom = if (tab == PetTab.Learn && !isLearningGameOpen) 88.dp else 0.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Spacer(Modifier.height(2.dp))
@@ -368,17 +423,22 @@ private fun ScreenContent(
                 onRequestNotifications = onRequestNotifications,
                 onCancel = feedingViewModel::cancelEditing
             )
-            PetTab.Learn -> LearnScreen(
+            PetTab.Learn -> if (isLearningGameOpen) {
+                LearningGameScreen(
+                    state = learnState,
+                    onBack = onCloseLearningGame,
+                    onQuizSelect = learnViewModel::selectQuizAnswer,
+                    onQuizSubmit = learnViewModel::submitQuizAnswer,
+                    onQuizRetry = learnViewModel::retryQuizAnswer,
+                    onQuizNext = learnViewModel::nextQuizQuestion,
+                    onQuizRestart = learnViewModel::restartQuiz,
+                    onQuizRetrySave = learnViewModel::retryMissionSave
+                )
+            } else LearnScreen(
                 state = learnState,
                 onQuestionChange = learnViewModel::updateQuestion,
                 onSendQuestion = learnViewModel::sendQuestion,
-                onRetry = learnViewModel::retryLastQuestion,
-                onQuizSelect = learnViewModel::selectQuizAnswer,
-                onQuizSubmit = learnViewModel::submitQuizAnswer,
-                onQuizRetry = learnViewModel::retryQuizAnswer,
-                onQuizNext = learnViewModel::nextQuizQuestion,
-                onQuizRestart = learnViewModel::restartQuiz,
-                onQuizRetrySave = learnViewModel::retryMissionSave
+                onRetry = learnViewModel::retryLastQuestion
             )
             PetTab.Profile -> ProfileScreen(
                 state = profileState,
@@ -909,15 +969,8 @@ private fun LearnScreen(
     state: LearnUiState,
     onQuestionChange: (String) -> Unit,
     onSendQuestion: () -> Unit,
-    onRetry: () -> Unit,
-    onQuizSelect: (Int) -> Unit,
-    onQuizSubmit: () -> Unit,
-    onQuizRetry: () -> Unit,
-    onQuizNext: () -> Unit,
-    onQuizRestart: () -> Unit,
-    onQuizRetrySave: () -> Unit
+    onRetry: () -> Unit
 ) {
-    MascotHeroCard("Aprender también es cuidar", "Pregúntale a PetMin y descubre cómo cuidar mejor.", PetLilac)
     SectionHeading("Pregunta a PetMin")
     ContentCard(containerColor = PetSky) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -988,6 +1041,26 @@ private fun LearnScreen(
         }
     }
 
+
+}
+
+@Composable
+private fun LearningGameScreen(
+    state: LearnUiState,
+    onBack: () -> Unit,
+    onQuizSelect: (Int) -> Unit,
+    onQuizSubmit: () -> Unit,
+    onQuizRetry: () -> Unit,
+    onQuizNext: () -> Unit,
+    onQuizRestart: () -> Unit,
+    onQuizRetrySave: () -> Unit
+) {
+    OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = RoundedCornerShape(50)) {
+        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+        Spacer(Modifier.size(8.dp))
+        Text("Volver al chat")
+    }
+    MascotHeroCard("Reto de cuidado responsable", "Responde las preguntas y aprende junto a tu familia.", PetLilac)
     SectionHeading("Reto de cuidado responsable")
     val quizPassed = state.quizQuestionIndex == careQuizQuestions.lastIndex && state.quizAnswered && state.quizCorrect == true
     val quizFinished = quizPassed && (state.mission == null || state.mission.missionStatus == "COMPLETED")
