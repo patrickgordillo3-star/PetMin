@@ -14,7 +14,13 @@ class PetMinRepository(
 
     fun observeFeedingSchedules(): Flow<List<FeedingScheduleEntity>> = feedingScheduleDao.observeSchedules()
 
-    suspend fun saveFeedingSchedule(schedule: FeedingScheduleEntity) = feedingScheduleDao.upsert(schedule)
+    suspend fun saveFeedingSchedule(schedule: FeedingScheduleEntity): FeedingScheduleEntity {
+        val id = feedingScheduleDao.upsert(schedule.copy(updatedAtEpochMillis = System.currentTimeMillis()))
+        return schedule.copy(id = if (schedule.id == 0L) id else schedule.id, updatedAtEpochMillis = System.currentTimeMillis())
+    }
 
     suspend fun deleteFeedingSchedule(schedule: FeedingScheduleEntity) = feedingScheduleDao.delete(schedule)
+
+    suspend fun setFeedingScheduleActive(schedule: FeedingScheduleEntity, active: Boolean) =
+        feedingScheduleDao.setActive(schedule.id, active, System.currentTimeMillis())
 }

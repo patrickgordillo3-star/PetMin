@@ -2,19 +2,67 @@ package com.tecsup.petmin.data
 
 import android.content.Context
 import androidx.room.Database
+import androidx.room.migration.Migration
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.sqlite.db.SupportSQLiteDatabase
+import com.tecsup.petmin.data.dispenser.DispenserConfigDao
+import com.tecsup.petmin.data.dispenser.DispenserConfigEntity
 
 @Database(
-    entities = [PetProfileEntity::class, FeedingScheduleEntity::class],
-    version = 1,
+    entities = [PetProfileEntity::class, FeedingScheduleEntity::class, DispenserConfigEntity::class, FeedingOccurrenceEntity::class],
+    version = 6,
     exportSchema = false
 )
 abstract class PetMinDatabase : RoomDatabase() {
     abstract fun petProfileDao(): PetProfileDao
     abstract fun feedingScheduleDao(): FeedingScheduleDao
+    abstract fun dispenserConfigDao(): DispenserConfigDao
+    abstract fun feedingOccurrenceDao(): FeedingOccurrenceDao
 
     companion object {
+        val MIGRATION_1_2: Migration = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `dispenser_config` (`id` INTEGER NOT NULL, `deviceName` TEXT NOT NULL, `hostAddress` TEXT NOT NULL, PRIMARY KEY(`id`))"
+                )
+            }
+        }
+
+        val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `feeding_schedules` ADD COLUMN `isActive` INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE `feeding_schedules` ADD COLUMN `petId` INTEGER")
+                db.execSQL("ALTER TABLE `feeding_schedules` ADD COLUMN `notificationLeadMinutes` INTEGER NOT NULL DEFAULT 30")
+                db.execSQL("ALTER TABLE `feeding_schedules` ADD COLUMN `createdAtEpochMillis` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `feeding_schedules` ADD COLUMN `updatedAtEpochMillis` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `feeding_occurrences` (`occurrenceId` TEXT NOT NULL, `scheduleId` INTEGER NOT NULL, `scheduledAtEpochMillis` INTEGER NOT NULL, `amountGrams` INTEGER NOT NULL, `feedingStatus` TEXT NOT NULL, `missionStatus` TEXT NOT NULL, `questionCount` INTEGER NOT NULL, `correctAnswers` INTEGER NOT NULL, `completedAtEpochMillis` INTEGER, `pointsAwarded` INTEGER NOT NULL, `updatedAtEpochMillis` INTEGER NOT NULL, PRIMARY KEY(`occurrenceId`))")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_feeding_occurrences_scheduleId_scheduledAtEpochMillis` ON `feeding_occurrences` (`scheduleId`, `scheduledAtEpochMillis`)")
+            }
+        }
+
+        val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `feeding_schedules` ADD COLUMN `name` TEXT NOT NULL DEFAULT 'Comida'")
+                db.execSQL("ALTER TABLE `feeding_schedules` ADD COLUMN `daysOfWeekMask` INTEGER NOT NULL DEFAULT 127")
+            }
+        }
+
+        /** Normalize defaults across databases upgraded by earlier development builds. */
+        val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE `feeding_schedules_new` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `timeMinutes` INTEGER NOT NULL, `amountGrams` INTEGER NOT NULL, `isActive` INTEGER NOT NULL DEFAULT 1, `petId` INTEGER, `notificationLeadMinutes` INTEGER NOT NULL DEFAULT 30, `createdAtEpochMillis` INTEGER NOT NULL DEFAULT 0, `updatedAtEpochMillis` INTEGER NOT NULL DEFAULT 0, `name` TEXT NOT NULL DEFAULT 'Comida', `daysOfWeekMask` INTEGER NOT NULL DEFAULT 127)")
+                db.execSQL("INSERT INTO `feeding_schedules_new` (`id`, `timeMinutes`, `amountGrams`, `isActive`, `petId`, `notificationLeadMinutes`, `createdAtEpochMillis`, `updatedAtEpochMillis`, `name`, `daysOfWeekMask`) SELECT `id`, `timeMinutes`, `amountGrams`, `isActive`, `petId`, `notificationLeadMinutes`, `createdAtEpochMillis`, `updatedAtEpochMillis`, `name`, `daysOfWeekMask` FROM `feeding_schedules`")
+                db.execSQL("DROP TABLE `feeding_schedules`")
+                db.execSQL("ALTER TABLE `feeding_schedules_new` RENAME TO `feeding_schedules`")
+            }
+        }
+
         @Volatile
         private var instance: PetMinDatabase? = null
 
@@ -23,7 +71,7 @@ abstract class PetMinDatabase : RoomDatabase() {
                 context.applicationContext,
                 PetMinDatabase::class.java,
                 "petmin.db"
-            ).build().also { instance = it }
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build().also { instance = it }
         }
     }
 }

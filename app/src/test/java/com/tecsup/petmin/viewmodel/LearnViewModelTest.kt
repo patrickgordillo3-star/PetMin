@@ -23,6 +23,42 @@ class LearnViewModelTest {
     @After fun tearDown() { Dispatchers.resetMain() }
 
     @Test
+    fun quizHasFiveTopicsAndCorrectAnswersAreAccepted() = runTest {
+        val viewModel = LearnViewModel(FakeChatRepository { "" })
+        assertEquals(5, careQuizQuestions.size)
+        assertEquals(listOf("Agua limpia", "Alimentación responsable", "Bienestar", "Higiene", "Cuidado y seguridad"), careQuizQuestions.map { it.topic })
+        assertEquals(listOf(1, 1, 1, 1, 2), careQuizQuestions.map { it.correctAnswer })
+        assertEquals("¿Qué debes hacer si el recipiente de agua de tu mascota está sucio?", careQuizQuestions.first().prompt)
+        assertEquals("Si tu mascota parece enferma o actúa de manera extraña, ¿qué debes hacer?", careQuizQuestions.last().prompt)
+        careQuizQuestions.forEachIndexed { index, question ->
+            assertEquals(3, question.options.size)
+            if (index > 0) viewModel.nextQuizQuestion()
+            viewModel.selectQuizAnswer(question.correctAnswer)
+            viewModel.submitQuizAnswer()
+            assertEquals(true, viewModel.uiState.value.quizCorrect)
+            assertEquals(DogExpression.HAPPY, viewModel.dogExpression)
+        }
+        assertEquals(5, viewModel.uiState.value.quizScore)
+    }
+
+    @Test
+    fun incorrectQuizAnswerShowsSadDogAndRetryClearsSelection() = runTest {
+        val viewModel = LearnViewModel(FakeChatRepository { "" })
+        viewModel.selectQuizAnswer(0)
+        viewModel.submitQuizAnswer()
+
+        assertEquals(false, viewModel.uiState.value.quizCorrect)
+        assertEquals(DogExpression.SAD, viewModel.dogExpression)
+        viewModel.retryQuizAnswer()
+
+        assertEquals(null, viewModel.uiState.value.quizSelectedAnswer)
+        assertEquals(false, viewModel.uiState.value.quizAnswered)
+        assertEquals(null, viewModel.uiState.value.quizCorrect)
+        assertEquals(DogExpression.NEUTRAL, viewModel.dogExpression)
+        assertEquals(0, viewModel.uiState.value.quizScore)
+    }
+
+    @Test
     fun sendsQuestionAndDisplaysRealRepositoryAnswer() = runTest {
         val viewModel = LearnViewModel(FakeChatRepository { "Ofrece agua limpia cada día." })
         viewModel.updateQuestion("  ¿Cómo cuido su hidratación?  ")

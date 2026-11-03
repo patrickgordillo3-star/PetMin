@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.tecsup.petmin.data.ollama.OllamaChatException
 import com.tecsup.petmin.data.ollama.OllamaChatMessage
 import com.tecsup.petmin.data.ollama.OllamaChatRepository
+import com.tecsup.petmin.data.FeedingMissionRepository
+import com.tecsup.petmin.data.FeedingOccurrenceEntity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -15,12 +17,153 @@ data class LearnUiState(
     val question: String = "",
     val messages: List<OllamaChatMessage> = emptyList(),
     val isResponding: Boolean = false,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val quizQuestionIndex: Int = 0,
+    val quizSelectedAnswer: Int? = null,
+    val quizAnswered: Boolean = false,
+    val quizCorrect: Boolean? = null,
+    val quizScore: Int = 0,
+    val mission: FeedingOccurrenceEntity? = null,
+    val completedMissions: Int = 0,
+    val totalPoints: Int = 0,
+    val missionSaveError: String? = null
 )
 
-class LearnViewModel(private val repository: OllamaChatRepository) : ViewModel() {
+data class CareQuizQuestion(
+    val topic: String,
+    val prompt: String,
+    val options: List<String>,
+    val correctAnswer: Int,
+    val explanation: String
+)
+
+val careQuizQuestions = listOf(
+    CareQuizQuestion("Agua limpia", "¿Qué debes hacer si el recipiente de agua de tu mascota está sucio?", listOf("Dejarlo así", "Limpiarlo y poner agua fresca", "Esconderlo"), 1, "Un recipiente limpio con agua fresca ayuda a mantener a tu mascota hidratada."),
+    CareQuizQuestion("Alimentación responsable", "Antes de darle alimento a tu mascota, ¿qué debes comprobar?", listOf("Que ya haya comido bastante", "Que corresponda a su horario y porción indicada", "Que tenga hambre todo el día"), 1, "Respetar el horario y la porción indicada ayuda a cuidar su alimentación."),
+    CareQuizQuestion("Bienestar", "¿Cómo puedes ayudar a que tu perro se mantenga activo y saludable?", listOf("Evitando que se mueva", "Jugando con él y dándole actividad adecuada", "Dejándolo solo siempre"), 1, "El juego seguro y la actividad adecuada ayudan a su bienestar."),
+    CareQuizQuestion("Higiene", "¿Qué debes hacer si el plato de comida está sucio?", listOf("Seguir utilizándolo sin limpiarlo", "Avisar a un adulto y limpiarlo adecuadamente", "Añadir más comida encima"), 1, "Pide ayuda a una persona adulta para dejar limpio el plato antes de volver a usarlo."),
+    CareQuizQuestion("Cuidado y seguridad", "Si tu mascota parece enferma o actúa de manera extraña, ¿qué debes hacer?", listOf("Darle cualquier medicamento", "Ignorarla", "Avisar a un adulto para buscar orientación veterinaria"), 2, "Una persona adulta puede ayudarte a buscar orientación veterinaria segura.")
+)
+
+enum class DogExpression { NEUTRAL, HAPPY, SAD }
+
+class LearnViewModel(
+    private val repository: OllamaChatRepository,
+    private val missionRepository: FeedingMissionRepository? = null
+) : ViewModel() {
     private val _uiState = MutableStateFlow(LearnUiState())
     val uiState: StateFlow<LearnUiState> = _uiState.asStateFlow()
+    val currentQuizQuestion: CareQuizQuestion
+        get() = careQuizQuestions[_uiState.value.quizQuestionIndex.coerceIn(careQuizQuestions.indices)]
+    val dogExpression: DogExpression
+        get() = when (_uiState.value.quizCorrect) {
+            true -> DogExpression.HAPPY
+            false -> DogExpression.SAD
+            null -> DogExpression.NEUTRAL
+        }
+
+    init {
+        missionRepository?.let { missions ->
+            viewModelScope.launch { missions.observeCompletedCount().collect { _uiState.value = _uiState.value.copy(completedMissions = it) } }
+            viewModelScope.launch { missions.observeTotalPoints().collect { _uiState.value = _uiState.value.copy(totalPoints = it) } }
+        }
+    }
+
+    fun startMission(scheduleId: Long, scheduledAtEpochMillis: Long, amountGrams: Int) {
+        val missions = missionRepository ?: return
+        val occurrenceId = FeedingOccurrenceEntity.idFor(scheduleId, scheduledAtEpochMillis)
+        viewModelScope.launch {
+            runCatching {
+                missions.startMission(FeedingOccurrenceEntity(
+                    occurrenceId = occurrenceId,
+                    scheduleId = scheduleId,
+                    scheduledAtEpochMillis = scheduledAtEpochMillis,
+                    amountGrams = amountGrams
+                ))
+            }.onSuccess { mission ->
+                _uiState.value = _uiState.value.copy(
+                    mission = mission,
+                    quizQuestionIndex = if (mission.missionStatus == "COMPLETED") careQuizQuestions.lastIndex else mission.correctAnswers.coerceIn(0, careQuizQuestions.lastIndex),
+                    quizSelectedAnswer = null,
+                    quizAnswered = mission.missionStatus == "COMPLETED",
+                    quizCorrect = if (mission.missionStatus == "COMPLETED") true else null,
+                    quizScore = mission.correctAnswers,
+                    missionSaveError = null
+                )
+            }.onFailure {
+                _uiState.value = _uiState.value.copy(missionSaveError = "No se pudo guardar el progreso de esta misión.")
+            }
+        }
+    }
+
+    fun selectQuizAnswer(answer: Int) {
+        val state = _uiState.value
+        if (!state.quizAnswered && answer in currentQuizQuestion.options.indices) {
+            _uiState.value = state.copy(quizSelectedAnswer = answer)
+        }
+    }
+
+    fun submitQuizAnswer() {
+        val state = _uiState.value
+        val answer = state.quizSelectedAnswer ?: return
+        if (state.quizAnswered) return
+        val correct = answer == currentQuizQuestion.correctAnswer
+        _uiState.value = state.copy(
+            quizAnswered = true,
+            quizCorrect = correct,
+            quizScore = state.quizScore + if (correct) 1 else 0
+        )
+        if (correct && state.mission != null) {
+            persistMissionAnswer(state.mission.occurrenceId, state.quizScore + 1, state.quizQuestionIndex == careQuizQuestions.lastIndex)
+        }
+    }
+
+    private fun persistMissionAnswer(occurrenceId: String, correctAnswers: Int, completes: Boolean) {
+        val missions = missionRepository ?: return
+        viewModelScope.launch {
+            runCatching {
+                missions.recordCorrectAnswer(occurrenceId, correctAnswers)
+                if (completes) missions.completeMission(occurrenceId, correctAnswers)
+                missions.getOccurrence(occurrenceId)
+            }
+                .onSuccess { savedMission ->
+                    val current = _uiState.value
+                    _uiState.value = current.copy(mission = savedMission ?: current.mission, missionSaveError = null)
+                }
+                .onFailure { _uiState.value = _uiState.value.copy(missionSaveError = "La respuesta fue correcta, pero no se pudo guardar la misión.") }
+        }
+    }
+
+    fun retryMissionSave() {
+        val state = _uiState.value
+        val mission = state.mission ?: return
+        if (state.quizAnswered && state.quizCorrect == true && state.quizQuestionIndex == careQuizQuestions.lastIndex && state.quizScore == careQuizQuestions.size) {
+            persistMissionAnswer(mission.occurrenceId, state.quizScore, completes = true)
+        }
+    }
+
+    fun retryQuizAnswer() {
+        val state = _uiState.value
+        if (state.quizAnswered && state.quizCorrect == false) {
+            _uiState.value = state.copy(quizSelectedAnswer = null, quizAnswered = false, quizCorrect = null)
+        }
+    }
+
+    fun nextQuizQuestion() {
+        val state = _uiState.value
+        if (state.quizAnswered && state.quizCorrect == true && state.quizQuestionIndex < careQuizQuestions.lastIndex) {
+            _uiState.value = state.copy(
+                quizQuestionIndex = state.quizQuestionIndex + 1,
+                quizSelectedAnswer = null,
+                quizAnswered = false,
+                quizCorrect = null
+            )
+        }
+    }
+
+    fun restartQuiz() {
+        _uiState.value = _uiState.value.copy(quizQuestionIndex = 0, quizSelectedAnswer = null, quizAnswered = false, quizCorrect = null, quizScore = 0, mission = null)
+    }
 
     fun updateQuestion(value: String) {
         _uiState.value = _uiState.value.copy(question = value, errorMessage = null)

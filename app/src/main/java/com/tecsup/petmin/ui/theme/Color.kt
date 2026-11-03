@@ -2,10 +2,16 @@ package com.tecsup.petmin.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-val PetBlue = Color(0xFF4A90E2)
-val PetCyan = Color(0xFF00BCD4)
-val PetBackground = Color(0xFFF4FAFD)
+val PetBlue = Color(0xFF287BF0)
+val PetCyan = Color(0xFF19A9D6)
+val PetBackground = Color(0xFFF4FAFF)
 val PetCard = Color(0xFFFFFFFF)
-val PetText = Color(0xFF183247)
-val PetSecondaryText = Color(0xFF607D8B)
-val PetBorder = Color(0xFFDCEAF2)
+val PetText = Color(0xFF142B50)
+val PetSecondaryText = Color(0xFF506783)
+val PetBorder = Color(0xFFD8E8F6)
+val PetSky = Color(0xFFDDF2FF)
+val PetMint = Color(0xFFDFF6EA)
+val PetPeach = Color(0xFFFFE8D9)
+val PetLemon = Color(0xFFFFF2C5)
+val PetLilac = Color(0xFFEEE5FF)
+val PetCoral = Color(0xFFFF806E)

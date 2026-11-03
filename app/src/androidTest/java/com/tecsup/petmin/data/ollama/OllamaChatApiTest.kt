@@ -58,7 +58,7 @@ class OllamaChatApiTest {
     fun rejectsNonTextOrBlankAssistantContent() = runBlocking {
         assertInvalidResponse(
             """{"message":{"role":"assistant","content":42}}""",
-            "sin texto válido"
+            "formato no válido"
         )
         assertInvalidResponse(
             """{"message":{"role":"assistant","content":"   "}}""",
@@ -110,7 +110,7 @@ class OllamaChatApiTest {
                 server.enqueue(
                     MockResponse.Builder()
                         .code(200)
-                        .body("{\"message\":{\"content\":$content}}")
+                        .body("{\"message\":{\"role\":\"assistant\",\"content\":$content}}")
                         .build()
                 )
                 val api = OkHttpOllamaChatApi(server.url("/").toString(), "petmin-educador:latest")
