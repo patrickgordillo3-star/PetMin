@@ -11,17 +11,21 @@ object FeedingReminderPlanner {
         require(schedule.timeMinutes in 0..1439)
         require(schedule.notificationLeadMinutes in 0..1440)
         require(schedule.daysOfWeekMask in 1..DayOfWeekMask.ALL_DAYS)
-        val today = Calendar.getInstance(timeZone).apply { timeInMillis = nowEpochMillis }
-        repeat(8) { dayOffset ->
-            val meal = (today.clone() as Calendar).apply {
-                add(Calendar.DAY_OF_YEAR, dayOffset)
-                set(Calendar.HOUR_OF_DAY, schedule.timeMinutes / 60)
-                set(Calendar.MINUTE, schedule.timeMinutes % 60)
-                set(Calendar.SECOND, 0)
+        val todayEpochDay = FeedingCalendarPlanner.localDateEpochDay(nowEpochMillis, timeZone)
+        val firstDate = if (schedule.isOneTime) schedule.startDateEpochDay ?: todayEpochDay
+        else maxOf(todayEpochDay, schedule.startDateEpochDay ?: todayEpochDay)
+        if (schedule.isOneTime && firstDate < todayEpochDay) error("La comida única ya pasó.")
+        val daysToCheck = if (schedule.isOneTime) 0..0 else 0..7
+        for (dayOffset in daysToCheck) {
+            val date = firstDate + dayOffset
+            if (!FeedingCalendarPlanner.occursOn(schedule, date)) continue
+            val parts = FeedingCalendarPlanner.dateParts(date)
+            val meal = Calendar.getInstance(timeZone).apply {
+                clear()
+                set(parts.year, parts.month, parts.day, schedule.timeMinutes / 60, schedule.timeMinutes % 60, 0)
                 set(Calendar.MILLISECOND, 0)
             }
-            val isoDay = isoWeekday(meal.get(Calendar.DAY_OF_WEEK))
-            if (!DayOfWeekMask.contains(schedule.daysOfWeekMask, isoDay) || meal.timeInMillis <= nowEpochMillis) return@repeat
+            if (meal.timeInMillis <= nowEpochMillis) continue
             val reminder = meal.clone() as Calendar
             reminder.add(Calendar.MINUTE, -schedule.notificationLeadMinutes)
             if (reminder.timeInMillis > nowEpochMillis) {

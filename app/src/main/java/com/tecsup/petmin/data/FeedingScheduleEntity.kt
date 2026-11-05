@@ -16,7 +16,10 @@ data class FeedingScheduleEntity(
     @ColumnInfo(defaultValue = "0") val createdAtEpochMillis: Long = System.currentTimeMillis(),
     @ColumnInfo(defaultValue = "0") val updatedAtEpochMillis: Long = System.currentTimeMillis(),
     @ColumnInfo(defaultValue = "'Comida'") val name: String = "Comida",
-    @ColumnInfo(defaultValue = "127") val daysOfWeekMask: Int = DayOfWeekMask.ALL_DAYS
+    @ColumnInfo(defaultValue = "127") val daysOfWeekMask: Int = DayOfWeekMask.ALL_DAYS,
+    val startDateEpochDay: Long? = null,
+    val endDateEpochDay: Long? = null,
+    @ColumnInfo(defaultValue = "0") val isOneTime: Boolean = false
 )
 
 /** ISO weekdays: Monday=1 through Sunday=7, stored as a compact bit mask. */

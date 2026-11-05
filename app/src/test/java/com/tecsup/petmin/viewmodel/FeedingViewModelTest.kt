@@ -17,6 +17,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -44,16 +45,106 @@ class FeedingViewModelTest {
         assertTrue(scheduler.activeSchedules.isEmpty())
     }
 
-    @Test fun duplicateSchedulesAreRejectedBeforeSaving() = runTest {
-        dao = ScheduleDao().apply { schedules.value = listOf(FeedingScheduleEntity(id = 4, timeMinutes = 930, amountGrams = 40)) }
+    @Test fun savesTwoMealsAsOnePlanWithIndependentIdsAndDailyRecurrence() = runTest {
+        dao = ScheduleDao()
         scheduler = FakeReminderScheduler(canSchedule = true)
         val viewModel = viewModel()
-        viewModel.updateTime("15:30")
-        viewModel.updateAmount("30")
-        viewModel.saveSchedule()
+        viewModel.beginMealPlan()
+        viewModel.chooseMealCount(2)
+        fillPlanMeal(viewModel, 0, "Primera comida", "08:00", "40")
+        fillPlanMeal(viewModel, 1, "Segunda comida", "19:00", "50")
+        viewModel.saveMealPlan()
+        advanceUntilIdle()
 
-        assertTrue(viewModel.uiState.value.errorMessage.orEmpty().contains("comida activa"))
-        assertEquals(1, dao.schedules.value.size)
+        assertEquals(2, dao.schedules.value.size)
+        assertEquals(2, dao.schedules.value.map { it.id }.distinct().size)
+        assertEquals(setOf(480, 1140), dao.schedules.value.map { it.timeMinutes }.toSet())
+        assertTrue(dao.schedules.value.all { it.daysOfWeekMask == com.tecsup.petmin.data.DayOfWeekMask.ALL_DAYS && it.startDateEpochDay == null })
+        assertEquals(2, scheduler.activeSchedules.size)
+        assertFalse(viewModel.uiState.value.isPlanOpen)
+    }
+
+    @Test fun savesThreeMealsInOnePlanOperation() = runTest {
+        dao = ScheduleDao()
+        scheduler = FakeReminderScheduler(canSchedule = true)
+        val viewModel = viewModel()
+        viewModel.beginMealPlan()
+        viewModel.chooseMealCount(3)
+        fillPlanMeal(viewModel, 0, "Primera comida", "07:30", "35")
+        fillPlanMeal(viewModel, 1, "Segunda comida", "13:00", "45")
+        fillPlanMeal(viewModel, 2, "Tercera comida", "20:00", "40")
+        viewModel.saveMealPlan()
+        advanceUntilIdle()
+
+        assertEquals(listOf("Primera comida", "Segunda comida", "Tercera comida"), dao.schedules.value.sortedBy { it.timeMinutes }.map { it.name })
+        assertEquals(3, scheduler.activeSchedules.size)
+    }
+
+    @Test fun addsOneMealToAnExistingPlanWithoutChangingExistingRows() = runTest {
+        val original = FeedingScheduleEntity(id = 3, timeMinutes = 8 * 60, amountGrams = 40, name = "Desayuno")
+        dao = ScheduleDao().apply { schedules.value = listOf(original) }
+        scheduler = FakeReminderScheduler(canSchedule = true)
+        val viewModel = viewModel()
+        viewModel.beginMealPlan()
+        assertEquals(FeedingPlanMode.EXISTING, viewModel.uiState.value.planMode)
+        viewModel.addMealToExistingPlan()
+        val added = viewModel.uiState.value.planMeals.last()
+        fillPlanMeal(viewModel, added.draftId, "Otra comida", "19:00", "30")
+        viewModel.saveMealPlan()
+        advanceUntilIdle()
+
+        assertEquals(2, dao.schedules.value.size)
+        val unchanged = dao.schedules.value.first { it.id == original.id }
+        assertEquals(original.name, unchanged.name)
+        assertEquals(original.timeMinutes, unchanged.timeMinutes)
+        assertEquals(original.amountGrams, unchanged.amountGrams)
+        assertTrue(dao.schedules.value.any { it.name == "Otra comida" })
+    }
+
+    @Test fun editingPlanChangesOnlyEditedMealAndDuplicateTimeShowsNonBlockingWarning() = runTest {
+        val breakfast = FeedingScheduleEntity(id = 1, timeMinutes = 8 * 60, amountGrams = 40, name = "Desayuno")
+        val dinner = FeedingScheduleEntity(id = 2, timeMinutes = 19 * 60, amountGrams = 50, name = "Cena")
+        dao = ScheduleDao().apply { schedules.value = listOf(breakfast, dinner) }
+        scheduler = FakeReminderScheduler(canSchedule = true)
+        val viewModel = viewModel()
+        viewModel.beginMealPlan()
+        viewModel.editMealPlan()
+        val breakfastDraft = viewModel.uiState.value.planMeals.first { it.scheduleId == breakfast.id }
+        viewModel.updatePlanMeal(breakfastDraft.draftId) { copy(time = "19:00", amountGrams = "42") }
+        viewModel.saveMealPlan()
+        advanceUntilIdle()
+
+        assertEquals(2, dao.schedules.value.size)
+        assertEquals(42, dao.schedules.value.first { it.id == breakfast.id }.amountGrams)
+        assertEquals(19 * 60, dao.schedules.value.first { it.id == breakfast.id }.timeMinutes)
+        assertEquals(50, dao.schedules.value.first { it.id == dinner.id }.amountGrams)
+        assertTrue(viewModel.uiState.value.planNoticeMessage.orEmpty().contains("puedes guardar"))
+    }
+
+    @Test fun sameTimeSchedulesKeepIndependentIdsAndReminders() = runTest {
+        dao = ScheduleDao()
+        scheduler = FakeReminderScheduler(canSchedule = true)
+        val viewModel = viewModel()
+        add(viewModel, "Primera comida", "15:30", "40", (1..7).toSet())
+        add(viewModel, "Segunda comida", "15:30", "30", (1..7).toSet())
+
+        assertEquals(2, dao.schedules.value.size)
+        assertEquals(2, dao.schedules.value.map { it.id }.distinct().size)
+        assertEquals(setOf(dao.schedules.value[0].id, dao.schedules.value[1].id), scheduler.activeSchedules.keys)
+        assertFalse(viewModel.uiState.value.isFormOpen)
+        assertEquals(2, com.tecsup.petmin.data.FeedingCalendarPlanner.mealsForDate(
+            dao.schedules.value,
+            dao.schedules.value.first().startDateEpochDay!!
+        ).size)
+
+        val firstSchedule = dao.schedules.value.first()
+        viewModel.setScheduleActive(firstSchedule, false)
+        advanceUntilIdle()
+        assertFalse(dao.schedules.value.first { it.id == firstSchedule.id }.isActive)
+        viewModel.setScheduleActive(firstSchedule, true)
+        advanceUntilIdle()
+        assertTrue(dao.schedules.value.all { it.isActive })
+        assertEquals(2, scheduler.activeSchedules.size)
     }
 
     @Test fun pausingRoutineCancelsItsScheduledReminder() = runTest {
@@ -69,7 +160,7 @@ class FeedingViewModelTest {
         assertEquals(listOf(8L), scheduler.cancelled)
     }
 
-    @Test fun createsThreeMealsForOneDayAndAllowsDifferentMealsOnMondayAndSunday() = runTest {
+    @Test fun createsThreeMealsForOneDayAndDifferentWeeklyMeals() = runTest {
         dao = ScheduleDao()
         scheduler = FakeReminderScheduler(canSchedule = true)
         val viewModel = viewModel()
@@ -83,6 +174,62 @@ class FeedingViewModelTest {
         assertEquals(5, dao.schedules.value.size)
         assertEquals(setOf(1), dao.schedules.value.first { it.name == "Comida de lunes" }.let { com.tecsup.petmin.data.DayOfWeekMask.toDays(it.daysOfWeekMask) })
         assertEquals(setOf(7), dao.schedules.value.first { it.name == "Comida de domingo" }.let { com.tecsup.petmin.data.DayOfWeekMask.toDays(it.daysOfWeekMask) })
+    }
+
+    @Test fun twoWeeklyMealsCanRepeatEveryDayAtIndependentTimes() = runTest {
+        dao = ScheduleDao()
+        scheduler = FakeReminderScheduler(canSchedule = true)
+        val viewModel = viewModel()
+        add(viewModel, "Rutina mañana", "08:00", "45", (1..7).toSet())
+        add(viewModel, "Rutina tarde", "20:00", "35", (1..7).toSet())
+
+        val selected = dao.schedules.value.first().startDateEpochDay!!
+        assertEquals(2, com.tecsup.petmin.data.FeedingCalendarPlanner.mealsForDate(dao.schedules.value, selected).size)
+        assertEquals(2, scheduler.activeSchedules.size)
+        assertEquals(setOf(480, 1200), dao.schedules.value.map { it.timeMinutes }.toSet())
+    }
+
+    @Test fun oneTimeAndWeeklyMealCanOccurOnTheSameDayAndEachHasItsOwnAlarm() = runTest {
+        dao = ScheduleDao()
+        scheduler = FakeReminderScheduler(canSchedule = true)
+        val viewModel = viewModel()
+        val day = com.tecsup.petmin.data.FeedingCalendarPlanner.today() + 3
+        viewModel.selectCalendarDate(day)
+        add(viewModel, "Rutina semanal", "12:00", "45", (1..7).toSet())
+        viewModel.selectCalendarDate(day)
+        viewModel.beginNewSchedule()
+        viewModel.updateOneTime(true)
+        viewModel.updateName("Comida única")
+        viewModel.updateTime("18:00")
+        viewModel.updateAmount("25")
+        viewModel.saveSchedule()
+        advanceUntilIdle()
+
+        assertEquals(2, com.tecsup.petmin.data.FeedingCalendarPlanner.mealsForDate(dao.schedules.value, day).size)
+        assertEquals(2, scheduler.activeSchedules.size)
+        assertEquals(2, scheduler.activeSchedules.keys.distinct().size)
+    }
+
+    @Test fun editingOrDeletingOneMealDoesNotChangeTheOtherMeals() = runTest {
+        dao = ScheduleDao()
+        scheduler = FakeReminderScheduler(canSchedule = true)
+        val viewModel = viewModel()
+        add(viewModel, "Desayuno", "08:00", "40", setOf(1))
+        add(viewModel, "Almuerzo", "13:00", "50", setOf(1))
+        val breakfast = dao.schedules.value.first { it.name == "Desayuno" }
+        val lunch = dao.schedules.value.first { it.name == "Almuerzo" }
+
+        viewModel.beginEditing(breakfast)
+        viewModel.updateAmount("42")
+        viewModel.saveSchedule()
+        advanceUntilIdle()
+        assertEquals(42, dao.schedules.value.first { it.id == breakfast.id }.amountGrams)
+        assertEquals(lunch, dao.schedules.value.first { it.id == lunch.id })
+
+        viewModel.deleteSchedule(breakfast)
+        advanceUntilIdle()
+        assertEquals(listOf(lunch), dao.schedules.value)
+        assertTrue(scheduler.activeSchedules.containsKey(lunch.id))
     }
 
     @Test fun editingRoutineReplacesSameAlarmKeyInsteadOfCreatingAnother() = runTest {
@@ -101,6 +248,26 @@ class FeedingViewModelTest {
         assertEquals(750, scheduler.activeSchedules[original.id]?.timeMinutes)
     }
 
+    @Test fun oneTimeMealUsesSelectedCalendarDateWithoutSelectingEveryWeekday() = runTest {
+        dao = ScheduleDao()
+        scheduler = FakeReminderScheduler(canSchedule = true)
+        val viewModel = viewModel()
+        val selectedDate = com.tecsup.petmin.data.FeedingCalendarPlanner.today() + 2
+        viewModel.selectCalendarDate(selectedDate)
+        viewModel.beginNewSchedule()
+        viewModel.updateOneTime(true)
+        viewModel.updateName("Comida especial")
+        viewModel.updateTime("12:00")
+        viewModel.updateAmount("60")
+        viewModel.saveSchedule()
+        advanceUntilIdle()
+
+        val saved = dao.schedules.value.single()
+        assertTrue(saved.isOneTime)
+        assertEquals(selectedDate, saved.startDateEpochDay)
+        assertTrue(viewModel.uiState.value.selectedWeekdays.size == 1)
+    }
+
     @Test fun deletingRoutineCancelsItsAlarm() = runTest {
         dao = ScheduleDao()
         scheduler = FakeReminderScheduler(canSchedule = true)
@@ -114,12 +281,23 @@ class FeedingViewModelTest {
     }
 
     private suspend fun kotlinx.coroutines.test.TestScope.add(viewModel: FeedingViewModel, name: String, time: String, grams: String, days: Set<Int>) {
+        viewModel.beginNewSchedule()
         viewModel.updateName(name)
         viewModel.updateTime(time)
         viewModel.updateAmount(grams)
-        (1..7).filterNot { it in days }.forEach(viewModel::toggleWeekday)
+        (viewModel.uiState.value.selectedWeekdays - days).forEach(viewModel::toggleWeekday)
+        (days - viewModel.uiState.value.selectedWeekdays).forEach(viewModel::toggleWeekday)
         viewModel.saveSchedule()
         advanceUntilIdle()
+    }
+
+    private fun fillPlanMeal(viewModel: FeedingViewModel, index: Int, name: String, time: String, grams: String) {
+        val draft = viewModel.uiState.value.planMeals[index]
+        fillPlanMeal(viewModel, draft.draftId, name, time, grams)
+    }
+
+    private fun fillPlanMeal(viewModel: FeedingViewModel, draftId: Long, name: String, time: String, grams: String) {
+        viewModel.updatePlanMeal(draftId) { copy(name = name, time = time, amountGrams = grams) }
     }
 
     private fun viewModel() = FeedingViewModel(PetMinRepository(ProfileDao(), dao), scheduler)
@@ -150,6 +328,7 @@ class FeedingViewModelTest {
             schedules.value = schedules.value.filterNot { it.id == id } + schedule.copy(id = id)
             return id
         }
+        override suspend fun deleteByIds(scheduleIds: List<Long>) { schedules.value = schedules.value.filterNot { it.id in scheduleIds } }
         override suspend fun delete(schedule: FeedingScheduleEntity) { schedules.value = schedules.value.filterNot { it.id == schedule.id } }
         override suspend fun setActive(scheduleId: Long, active: Boolean, updatedAt: Long) {
             schedules.value = schedules.value.map { if (it.id == scheduleId) it.copy(isActive = active, updatedAtEpochMillis = updatedAt) else it }

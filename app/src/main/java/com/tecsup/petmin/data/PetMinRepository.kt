@@ -19,6 +19,19 @@ class PetMinRepository(
         return schedule.copy(id = if (schedule.id == 0L) id else schedule.id, updatedAtEpochMillis = System.currentTimeMillis())
     }
 
+    /** Saves every edited routine and removes explicitly deleted ones in one Room transaction. */
+    suspend fun saveFeedingPlan(
+        schedules: List<FeedingScheduleEntity>,
+        deletedScheduleIds: List<Long>
+    ): List<FeedingScheduleEntity> {
+        val updatedAt = System.currentTimeMillis()
+        val timestamped = schedules.map { it.copy(updatedAtEpochMillis = updatedAt) }
+        val ids = feedingScheduleDao.savePlan(timestamped, deletedScheduleIds)
+        return timestamped.mapIndexed { index, schedule ->
+            schedule.copy(id = if (schedule.id == 0L) ids[index] else schedule.id)
+        }
+    }
+
     suspend fun deleteFeedingSchedule(schedule: FeedingScheduleEntity) = feedingScheduleDao.delete(schedule)
 
     suspend fun setFeedingScheduleActive(schedule: FeedingScheduleEntity, active: Boolean) =

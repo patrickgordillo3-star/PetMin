@@ -74,7 +74,7 @@ class PetMinDatabasePersistenceTest {
         legacy.close()
 
         var database = Room.databaseBuilder(context, PetMinDatabase::class.java, databaseName)
-            .addMigrations(PetMinDatabase.MIGRATION_1_2, PetMinDatabase.MIGRATION_2_3, PetMinDatabase.MIGRATION_3_4, PetMinDatabase.MIGRATION_4_5, PetMinDatabase.MIGRATION_5_6)
+            .addMigrations(PetMinDatabase.MIGRATION_1_2, PetMinDatabase.MIGRATION_2_3, PetMinDatabase.MIGRATION_3_4, PetMinDatabase.MIGRATION_4_5, PetMinDatabase.MIGRATION_5_6, PetMinDatabase.MIGRATION_6_7)
             .build()
         try {
             assertEquals(PetProfileEntity(name = "Luna", species = "perro", ageYears = 3), database.petProfileDao().observeProfile().first())
@@ -90,7 +90,7 @@ class PetMinDatabasePersistenceTest {
             database.close()
 
             database = Room.databaseBuilder(context, PetMinDatabase::class.java, databaseName)
-                .addMigrations(PetMinDatabase.MIGRATION_1_2, PetMinDatabase.MIGRATION_2_3, PetMinDatabase.MIGRATION_3_4, PetMinDatabase.MIGRATION_4_5, PetMinDatabase.MIGRATION_5_6)
+                .addMigrations(PetMinDatabase.MIGRATION_1_2, PetMinDatabase.MIGRATION_2_3, PetMinDatabase.MIGRATION_3_4, PetMinDatabase.MIGRATION_4_5, PetMinDatabase.MIGRATION_5_6, PetMinDatabase.MIGRATION_6_7)
                 .build()
             assertEquals(config, database.dispenserConfigDao().observeConfig().first())
         } finally {
@@ -110,7 +110,9 @@ class PetMinDatabasePersistenceTest {
                 timeMinutes = 12 * 60,
                 amountGrams = 50,
                 name = "Almuerzo",
-                daysOfWeekMask = DayOfWeekMask.fromDays(setOf(1, 3, 5))
+                daysOfWeekMask = DayOfWeekMask.fromDays(setOf(1, 3, 5)),
+                startDateEpochDay = FeedingCalendarPlanner.dateEpochDay(2026, java.util.Calendar.JUNE, 1),
+                endDateEpochDay = FeedingCalendarPlanner.dateEpochDay(2026, java.util.Calendar.JUNE, 30)
             )
             val sundayDinner = FeedingScheduleEntity(
                 timeMinutes = 19 * 60,
@@ -118,16 +120,82 @@ class PetMinDatabasePersistenceTest {
                 name = "Cena",
                 daysOfWeekMask = DayOfWeekMask.fromDays(setOf(7))
             )
+            val singleSnack = FeedingScheduleEntity(
+                timeMinutes = 15 * 60,
+                amountGrams = 20,
+                name = "Merienda especial",
+                daysOfWeekMask = DayOfWeekMask.fromDays(setOf(1)),
+                startDateEpochDay = FeedingCalendarPlanner.dateEpochDay(2026, java.util.Calendar.JUNE, 17),
+                isOneTime = true
+            )
             database.feedingScheduleDao().upsert(mondayLunch)
             database.feedingScheduleDao().upsert(sundayDinner)
+            database.feedingScheduleDao().upsert(singleSnack)
             database.close()
 
             database = openDatabase(context, databaseName)
             val restored = database.feedingScheduleDao().observeSchedules().first()
-            assertEquals(listOf("Almuerzo", "Cena"), restored.map { it.name })
-            assertEquals(setOf(1, 3, 5), DayOfWeekMask.toDays(restored[0].daysOfWeekMask))
-            assertEquals(setOf(7), DayOfWeekMask.toDays(restored[1].daysOfWeekMask))
-            assertEquals(listOf(12 * 60, 19 * 60), restored.map { it.timeMinutes })
+            val byName = restored.associateBy { it.name }
+            assertEquals(setOf(1, 3, 5), DayOfWeekMask.toDays(requireNotNull(byName["Almuerzo"]).daysOfWeekMask))
+            assertEquals(setOf(7), DayOfWeekMask.toDays(requireNotNull(byName["Cena"]).daysOfWeekMask))
+            assertEquals(FeedingCalendarPlanner.dateEpochDay(2026, java.util.Calendar.JUNE, 1), byName["Almuerzo"]?.startDateEpochDay)
+            assertEquals(FeedingCalendarPlanner.dateEpochDay(2026, java.util.Calendar.JUNE, 30), byName["Almuerzo"]?.endDateEpochDay)
+            assertEquals(true, byName["Merienda especial"]?.isOneTime)
+            assertEquals(FeedingCalendarPlanner.dateEpochDay(2026, java.util.Calendar.JUNE, 17), byName["Merienda especial"]?.startDateEpochDay)
+        } finally {
+            if (database.isOpen) database.close()
+            context.deleteDatabase(databaseName)
+        }
+    }
+
+    @Test
+    fun multipleMealsOnOneDatePersistAndCanBeEditedOrDeletedIndividually() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val databaseName = "petmin-multiple-meals.db"
+        context.deleteDatabase(databaseName)
+        val day = FeedingCalendarPlanner.dateEpochDay(2026, java.util.Calendar.JUNE, 22)
+        var database = openDatabase(context, databaseName)
+        try {
+            val breakfast = FeedingScheduleEntity(
+                timeMinutes = 8 * 60,
+                amountGrams = 40,
+                name = "Desayuno",
+                daysOfWeekMask = DayOfWeekMask.ALL_DAYS,
+                startDateEpochDay = day
+            )
+            val lunch = FeedingScheduleEntity(
+                timeMinutes = 13 * 60,
+                amountGrams = 50,
+                name = "Almuerzo",
+                daysOfWeekMask = DayOfWeekMask.ALL_DAYS,
+                startDateEpochDay = day
+            )
+            val singleMeal = FeedingScheduleEntity(
+                timeMinutes = 19 * 60,
+                amountGrams = 35,
+                name = "Comida única",
+                daysOfWeekMask = DayOfWeekMask.fromDays(setOf(1)),
+                startDateEpochDay = day,
+                isOneTime = true
+            )
+            val insertedIds = database.feedingScheduleDao().savePlan(listOf(breakfast, lunch, singleMeal), emptyList())
+            assertEquals(3, insertedIds.distinct().size)
+            database.close()
+
+            database = openDatabase(context, databaseName)
+            var schedules = database.feedingScheduleDao().observeSchedules().first()
+            assertEquals(3, schedules.size)
+            assertEquals(listOf("Desayuno", "Almuerzo", "Comida única"), FeedingCalendarPlanner.mealsForDate(schedules, day).map { it.schedule.name })
+
+            val breakfastAfterEdit = schedules.first { it.name == "Desayuno" }.copy(amountGrams = 42)
+            database.feedingScheduleDao().savePlan(
+                listOf(breakfastAfterEdit, schedules.first { it.name == "Comida única" }),
+                listOf(schedules.first { it.name == "Almuerzo" }.id)
+            )
+            schedules = database.feedingScheduleDao().observeSchedules().first()
+            assertEquals(2, schedules.size)
+            assertEquals(42, schedules.first { it.name == "Desayuno" }.amountGrams)
+            assertTrue(schedules.any { it.name == "Comida única" && it.isOneTime })
         } finally {
             if (database.isOpen) database.close()
             context.deleteDatabase(databaseName)

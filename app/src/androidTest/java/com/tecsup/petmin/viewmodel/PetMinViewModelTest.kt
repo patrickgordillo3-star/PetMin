@@ -65,6 +65,19 @@ class PetMinViewModelTest {
                         it.schedules.isEmpty() && it.noticeMessage == "Horario eliminado."
                     }
                 }
+
+                feedingViewModel.beginMealPlan()
+                feedingViewModel.chooseMealCount(2)
+                val firstMeal = feedingViewModel.uiState.value.planMeals[0]
+                val secondMeal = feedingViewModel.uiState.value.planMeals[1]
+                feedingViewModel.updatePlanMeal(firstMeal.draftId) { copy(name = "Primera comida", time = "08:00", amountGrams = "40") }
+                feedingViewModel.updatePlanMeal(secondMeal.draftId) { copy(name = "Segunda comida", time = "19:00", amountGrams = "50") }
+                feedingViewModel.saveMealPlan()
+                val savedPlan = await { feedingViewModel.uiState.first { it.schedules.size == 2 && !it.isPlanOpen } }
+                assertEquals(setOf("Primera comida", "Segunda comida"), savedPlan.schedules.map { it.name }.toSet())
+                assertEquals(2, savedPlan.schedules.map { it.id }.distinct().size)
+                assertEquals(setOf(8 * 60, 19 * 60), savedPlan.schedules.map { it.timeMinutes }.toSet())
+                assertEquals(2, database.feedingScheduleDao().observeSchedules().first().size)
             } finally {
                 database.close()
             }

@@ -23,7 +23,10 @@ class PetMinReminderScheduler(private val context: Context) : FeedingReminderSch
             cancel(schedule.id)
             return false
         }
-        val planned = FeedingReminderPlanner.next(schedule, nowEpochMillis)
+        val planned = runCatching { FeedingReminderPlanner.next(schedule, nowEpochMillis) }.getOrElse {
+            cancel(schedule.id)
+            return true
+        }
         val pending = alarmPendingIntent(schedule.id, planned.scheduledAtEpochMillis, schedule.amountGrams)
         val alarmManager = context.getSystemService(AlarmManager::class.java)
         alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, planned.reminderAtEpochMillis, pending)
@@ -74,9 +77,8 @@ class FeedingReminderReceiver : android.content.BroadcastReceiver() {
                 val saved = dao.getById(scheduleId) ?: return@launch
                 if (!saved.isActive) return@launch
                 val now = System.currentTimeMillis()
-                val reminderDay = java.util.Calendar.getInstance().apply { timeInMillis = scheduledAt }.get(java.util.Calendar.DAY_OF_WEEK)
-                val selectedDay = DayOfWeekMask.contains(saved.daysOfWeekMask, FeedingReminderPlanner.isoWeekday(reminderDay))
-                if (saved.timeMinutes != localMinutes(scheduledAt) || !selectedDay || scheduledAt <= now) {
+                val selectedDate = FeedingCalendarPlanner.localDateEpochDay(scheduledAt)
+                if (saved.timeMinutes != localMinutes(scheduledAt) || !FeedingCalendarPlanner.occursOn(saved, selectedDate) || scheduledAt <= now) {
                     PetMinReminderScheduler(context).schedule(saved, now + 60_000L)
                     return@launch
                 }
@@ -95,8 +97,9 @@ class FeedingReminderReceiver : android.content.BroadcastReceiver() {
                     )
                 )
                 showNotification(context, scheduleId, scheduledAt, saved.amountGrams)
-                // Inexact, daily recurrence. Schedule from the latest saved routine, never stale extras.
-                PetMinReminderScheduler(context).schedule(saved, now + 60_000L)
+                // One-time meals consume their alarm; recurring routines plan their next selected day.
+                if (saved.isOneTime) PetMinReminderScheduler(context).cancel(saved.id)
+                else PetMinReminderScheduler(context).schedule(saved, now + 60_000L)
             } finally {
                 pending.finish()
             }
@@ -126,8 +129,8 @@ class FeedingReminderReceiver : android.content.BroadcastReceiver() {
         val notification = NotificationCompat.Builder(context, PetMinReminderScheduler.CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification_petmin)
             .setContentTitle("¡PetMin tiene una misión para ti!")
-            .setContentText("Tu mascota comerá a las $time. Completa tus preguntas y gana una recompensa.")
-            .setStyle(NotificationCompat.BigTextStyle().bigText("Tu mascota comerá a las $time. Completa tus preguntas y gana una recompensa educativa."))
+            .setContentText("Hay una comida programada para las $time. Puedes completar una misión educativa.")
+            .setStyle(NotificationCompat.BigTextStyle().bigText("Hay una comida programada para las $time. Puedes completar una misión educativa y obtener puntos."))
             .setContentIntent(contentIntent)
             .setAutoCancel(true)
             .build()

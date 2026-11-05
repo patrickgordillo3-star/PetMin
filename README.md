@@ -5,7 +5,7 @@ PetMin es una aplicación Android educativa para promover el cuidado responsable
 ## Funcionalidades disponibles
 
 - **Perfil de mascota:** permite guardar, editar y eliminar nombre, especie y edad opcional en el dispositivo.
-- **Horarios de alimentación:** permite crear, editar, pausar, reactivar y eliminar rutinas diarias. Cada rutina conserva hora, gramos y el aviso educativo de 30 minutos. Los gramos los define la familia; la aplicación no calcula una ración veterinaria.
+- **Horarios de alimentación:** el flujo «Plan de alimentación» permite preparar 2, 3 o una cantidad personalizada de comidas en una sola operación, añadir comidas a un plan existente y editar o quitar rutinas. Cada rutina conserva hora, gramos, recurrencia y su aviso educativo independiente de 30 minutos. Los gramos los define la familia; la aplicación no calcula una ración veterinaria.
 - **Avisos educativos:** Android programa una alarma local inexacta para abrir la misión asociada a la próxima comida. La entrega depende de que Android conceda notificaciones y ejecute la alarma; no se promete precisión exacta.
 - **Misiones y progreso:** el cuestionario de cinco preguntas puede abrirse desde un aviso de comida. El avance queda asociado a una ocurrencia y se guarda en Room; una misión completada suma 10 puntos una sola vez. El perfil muestra puntos y misiones completadas.
 - **Historial:** la aplicación distingue misiones educativas de entregas físicas. No registra una entrega como real sin una confirmación válida del ESP32.
@@ -74,7 +74,7 @@ Antes de implementar un transporte real hacen falta estos datos del hardware y d
 
 ### Rutinas gamificadas — estado actual de las fases A–D
 
-- Alimentación permite guardar varias rutinas con nombre, hora de 24 horas, gramos, repetición de lunes a domingo y estado activo. Las tarjetas se ordenan por hora y permiten editar, pausar y eliminar. La migración Room v4→v5 añade nombre y días a los horarios existentes sin borrar datos; los registros antiguos pasan a llamarse “Comida” y repetirse todos los días. La migración v5→v6 normaliza el esquema preservando las filas existentes.
+- Alimentación incluye un calendario mensual con selección de fecha, marcadores de comidas y agenda cronológica. Admite rutinas semanales por días elegidos y comidas únicas, fecha inicial/final opcional, edición, pausa y eliminación. La migración Room v6→v7 añade esos campos sin borrar rutinas anteriores; los datos históricos mantienen su recurrencia semanal.
 - `FeedingReminderPlanner` calcula comidas según días seleccionados y zona horaria local. Cada rutina y fecha local tiene una identidad de ocurrencia distinta; cada aviso abre su misión, y la finalización otorga puntos una sola vez. Las notificaciones se actualizan al editar o activar, y se cancelan al pausar o borrar.
 - Room v2→v3 añade estado activo, asociación opcional con mascota, anticipación del aviso (30 minutos) y marcas de tiempo; v3→v4 crea `feeding_occurrences` con estado de misión, avance, finalización y puntos.
 - La alarma usa `AlarmManager.setAndAllowWhileIdle`, que no requiere permiso de alarmas exactas. El aviso se calcula con el calendario y la zona horaria local; se reprograma al añadir, editar, pausar o eliminar una rutina y tras `BOOT_COMPLETED`, `TIME_SET` y `TIMEZONE_CHANGED`. Permiso denegado significa que el horario se guarda, pero el aviso no se programa. Android puede retrasar alarmas inexactas.

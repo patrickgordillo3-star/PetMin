@@ -11,7 +11,7 @@ import com.tecsup.petmin.data.dispenser.DispenserConfigEntity
 
 @Database(
     entities = [PetProfileEntity::class, FeedingScheduleEntity::class, DispenserConfigEntity::class, FeedingOccurrenceEntity::class],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 abstract class PetMinDatabase : RoomDatabase() {
@@ -63,6 +63,14 @@ abstract class PetMinDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_6_7: Migration = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `feeding_schedules` ADD COLUMN `startDateEpochDay` INTEGER")
+                db.execSQL("ALTER TABLE `feeding_schedules` ADD COLUMN `endDateEpochDay` INTEGER")
+                db.execSQL("ALTER TABLE `feeding_schedules` ADD COLUMN `isOneTime` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         @Volatile
         private var instance: PetMinDatabase? = null
 
@@ -71,7 +79,7 @@ abstract class PetMinDatabase : RoomDatabase() {
                 context.applicationContext,
                 PetMinDatabase::class.java,
                 "petmin.db"
-            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build().also { instance = it }
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7).build().also { instance = it }
         }
     }
 }

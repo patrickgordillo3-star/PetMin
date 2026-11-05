@@ -5,6 +5,7 @@ import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -17,6 +18,16 @@ interface FeedingScheduleDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(schedule: FeedingScheduleEntity): Long
+
+    @Query("DELETE FROM feeding_schedules WHERE id IN (:scheduleIds)")
+    suspend fun deleteByIds(scheduleIds: List<Long>)
+
+    @Transaction
+    suspend fun savePlan(schedules: List<FeedingScheduleEntity>, deletedScheduleIds: List<Long>): List<Long> {
+        val ids = schedules.map { upsert(it) }
+        if (deletedScheduleIds.isNotEmpty()) deleteByIds(deletedScheduleIds)
+        return ids
+    }
 
     @Delete
     suspend fun delete(schedule: FeedingScheduleEntity)

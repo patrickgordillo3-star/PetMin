@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import org.junit.Rule
@@ -19,7 +20,7 @@ class PetMinNavigationTest {
 
         // Select the bottom navigation item while the home screen is still visible.
         composeRule.onAllNodesWithText("Alimentación").get(0).performClick()
-        composeRule.onNodeWithText("Rutinas de alimentación").assertIsDisplayed()
+        composeRule.onNodeWithText("Hoy").assertIsDisplayed()
 
         composeRule.onNodeWithText("Aprender").performClick()
         composeRule.onNodeWithText("Pregunta a PetMin").assertIsDisplayed()
@@ -33,9 +34,31 @@ class PetMinNavigationTest {
     }
 
     @Test
+    fun feedingCalendarOpensSimpleMealPlanFlow() {
+        composeRule.onAllNodesWithText("Alimentación").get(0).performClick()
+        composeRule.onNodeWithTag("newFeedingFab").performScrollTo().performClick()
+        composeRule.onNodeWithText("Plan de alimentación").assertIsDisplayed()
+        val chooseCountIsVisible = composeRule.onAllNodesWithText("¿Cuántas comidas quieres programar al día?")
+            .fetchSemanticsNodes().isNotEmpty()
+        if (chooseCountIsVisible) {
+            composeRule.onNodeWithText("¿Cuántas comidas quieres programar al día?").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText("2 comidas").performClick()
+            composeRule.onNodeWithText("Comida 1").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText("Comida 2").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText("Guardar plan").performScrollTo().assertIsDisplayed()
+            composeRule.onAllNodesWithText("Opciones avanzadas").get(0).performScrollTo().performClick()
+            composeRule.onAllNodesWithText("Repetir todos los días").get(0).performScrollTo().assertIsDisplayed()
+        } else {
+            composeRule.onNodeWithText("Tu plan actual").assertIsDisplayed()
+            composeRule.onNodeWithText("Añadir otra comida").performScrollTo().performClick()
+            composeRule.onNodeWithText("Guardar plan").performScrollTo().assertIsDisplayed()
+        }
+    }
+
+    @Test
     fun feedingOpensDispenserConfigurationWithoutClaimingHardwareConnection() {
         composeRule.onAllNodesWithText("Alimentación").get(0).performClick()
-        composeRule.onNodeWithText("Configurar dispensador").performClick()
+        composeRule.onNodeWithText("Configurar dispensador").performScrollTo().performClick()
         composeRule.onNodeWithText("No configurado").assertIsDisplayed()
 
         composeRule.onNodeWithText("Buscar dispositivos").performScrollTo().performClick()

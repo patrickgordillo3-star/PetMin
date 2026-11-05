@@ -47,6 +47,21 @@ class FeedingReminderPlannerTest {
         assertEquals(calendar(2026, Calendar.JUNE, 21, 9, 0).timeInMillis, result.scheduledAtEpochMillis)
     }
 
+    @Test fun oneTimeMealSchedulesReminderForItsSelectedFutureDateOnly() {
+        val now = calendar(2026, Calendar.JUNE, 18, 10, 0).timeInMillis
+        val selectedDay = FeedingCalendarPlanner.dateEpochDay(2026, Calendar.JUNE, 25)
+        val single = FeedingScheduleEntity(
+            id = 22,
+            timeMinutes = 8 * 60,
+            amountGrams = 35,
+            isOneTime = true,
+            startDateEpochDay = selectedDay
+        )
+        val planned = FeedingReminderPlanner.next(single, now, zone)
+        assertEquals(calendar(2026, Calendar.JUNE, 25, 8, 0).timeInMillis, planned.scheduledAtEpochMillis)
+        assertEquals(calendar(2026, Calendar.JUNE, 25, 7, 30).timeInMillis, planned.reminderAtEpochMillis)
+    }
+
     @Test fun eachRoutineDateGetsItsOwnOccurrenceId() {
         val monday = FeedingOccurrenceEntity.idFor(12L, calendar(2026, Calendar.JUNE, 22, 12, 0).timeInMillis)
         val tuesday = FeedingOccurrenceEntity.idFor(12L, calendar(2026, Calendar.JUNE, 23, 12, 0).timeInMillis)

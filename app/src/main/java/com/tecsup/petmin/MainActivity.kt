@@ -10,6 +10,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Arrangement
@@ -32,6 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.SportsEsports
@@ -54,6 +56,9 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
@@ -78,6 +83,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import android.Manifest
 import android.os.Build
 import androidx.compose.ui.unit.dp
@@ -89,6 +97,8 @@ import com.tecsup.petmin.data.PetMinRepository
 import com.tecsup.petmin.data.FeedingMissionRepository
 import com.tecsup.petmin.data.DayOfWeekMask
 import com.tecsup.petmin.data.FeedingReminderPlanner
+import com.tecsup.petmin.data.FeedingCalendarPlanner
+import com.tecsup.petmin.data.ScheduledMeal
 import com.tecsup.petmin.data.PlannedFeedingReminder
 import com.tecsup.petmin.data.PetMinReminderScheduler
 import com.tecsup.petmin.data.ollama.DefaultOllamaChatRepository
@@ -113,6 +123,8 @@ import com.tecsup.petmin.ui.theme.PetPeach
 import com.tecsup.petmin.ui.theme.PetLemon
 import com.tecsup.petmin.ui.theme.PetLilac
 import com.tecsup.petmin.viewmodel.FeedingUiState
+import com.tecsup.petmin.viewmodel.FeedingPlanMode
+import com.tecsup.petmin.viewmodel.FeedingPlanMealDraft
 import com.tecsup.petmin.viewmodel.FeedingViewModel
 import com.tecsup.petmin.viewmodel.DispenserConnectionStatus
 import com.tecsup.petmin.viewmodel.DispenserUiState
@@ -385,11 +397,13 @@ private fun ScreenContent(
     dispenserState: DispenserUiState,
     dispenserViewModel: DispenserViewModel
 ) {
+    val screenScrollState = rememberScrollState()
+    LaunchedEffect(tab, showDispenserConfig, isLearningGameOpen) { screenScrollState.scrollTo(0) }
     Column(
         modifier.fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(screenScrollState)
             .padding(horizontal = 16.dp)
-            .padding(bottom = if (tab == PetTab.Learn && !isLearningGameOpen) 88.dp else 0.dp),
+            .padding(bottom = if (tab == PetTab.Learn && !isLearningGameOpen) 96.dp else 0.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Spacer(Modifier.height(2.dp))
@@ -412,6 +426,14 @@ private fun ScreenContent(
                 state = feedingState,
                 dispenserState = dispenserState,
                 onOpenDispenserConfig = onOpenDispenserConfig,
+                onSelectDate = feedingViewModel::selectCalendarDate,
+                onMoveMonth = feedingViewModel::moveCalendarMonth,
+                onToday = feedingViewModel::showCurrentMonth,
+                onNewSchedule = feedingViewModel::beginMealPlan,
+                onDraftDate = feedingViewModel::updateDraftDate,
+                onEndDate = feedingViewModel::updateEndDate,
+                onOneTimeChange = feedingViewModel::updateOneTime,
+                onDraftActiveChange = feedingViewModel::updateDraftActive,
                 onNameChange = feedingViewModel::updateName,
                 onTimeChange = feedingViewModel::updateTime,
                 onAmountChange = feedingViewModel::updateAmount,
@@ -421,7 +443,16 @@ private fun ScreenContent(
                 onDelete = feedingViewModel::deleteSchedule,
                 onActiveChange = feedingViewModel::setScheduleActive,
                 onRequestNotifications = onRequestNotifications,
-                onCancel = feedingViewModel::cancelEditing
+                onCancel = feedingViewModel::cancelEditing,
+                onPlanCount = feedingViewModel::chooseMealCount,
+                onPlanCustomize = feedingViewModel::customizeMealPlan,
+                onPlanAddExisting = feedingViewModel::addMealToExistingPlan,
+                onPlanEdit = feedingViewModel::editMealPlan,
+                onPlanAddMeal = feedingViewModel::addMealToPlan,
+                onPlanRemoveMeal = feedingViewModel::removePlanMeal,
+                onPlanMealChange = feedingViewModel::updatePlanMeal,
+                onPlanSave = feedingViewModel::saveMealPlan,
+                onPlanClose = feedingViewModel::closeMealPlan
             )
             PetTab.Learn -> if (isLearningGameOpen) {
                 LearningGameScreen(
@@ -570,6 +601,14 @@ private fun FeedingScreen(
     state: FeedingUiState,
     dispenserState: DispenserUiState,
     onOpenDispenserConfig: () -> Unit,
+    onSelectDate: (Long) -> Unit,
+    onMoveMonth: (Int) -> Unit,
+    onToday: () -> Unit,
+    onNewSchedule: () -> Unit,
+    onDraftDate: (Long) -> Unit,
+    onEndDate: (Long?) -> Unit,
+    onOneTimeChange: (Boolean) -> Unit,
+    onDraftActiveChange: (Boolean) -> Unit,
     onNameChange: (String) -> Unit,
     onTimeChange: (String) -> Unit,
     onAmountChange: (String) -> Unit,
@@ -579,14 +618,19 @@ private fun FeedingScreen(
     onDelete: (FeedingScheduleEntity) -> Unit,
     onActiveChange: (FeedingScheduleEntity, Boolean) -> Unit,
     onRequestNotifications: () -> Unit,
-    onCancel: () -> Unit
+    onCancel: () -> Unit,
+    onPlanCount: (Int) -> Unit,
+    onPlanCustomize: () -> Unit,
+    onPlanAddExisting: () -> Unit,
+    onPlanEdit: () -> Unit,
+    onPlanAddMeal: () -> Unit,
+    onPlanRemoveMeal: (Long) -> Unit,
+    onPlanMealChange: (Long, FeedingPlanMealDraft.() -> FeedingPlanMealDraft) -> Unit,
+    onPlanSave: () -> Unit,
+    onPlanClose: () -> Unit
 ) {
     var pendingDelete by remember { mutableStateOf<FeedingScheduleEntity?>(null) }
-    var showForm by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
-    LaunchedEffect(state.noticeMessage, state.editingId) {
-        if (state.editingId == null && state.noticeMessage?.startsWith("Rutina guardada") == true) showForm = false
-    }
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(26.dp),
@@ -610,6 +654,67 @@ private fun FeedingScreen(
         }
     }
 
+    SectionHeading("Calendario de comidas")
+    FeedingMonthlyCalendar(
+        schedules = state.schedules,
+        monthEpochDay = state.displayedMonthEpochDay,
+        selectedEpochDay = state.selectedDateEpochDay,
+        onSelectDate = onSelectDate,
+        onMoveMonth = onMoveMonth,
+        onToday = onToday
+    )
+    val dailyMeals = FeedingCalendarPlanner.mealsForDate(state.schedules, state.selectedDateEpochDay)
+    val dailySummary = FeedingCalendarPlanner.dailySummary(dailyMeals)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(FeedingCalendarPlanner.formatDate(state.selectedDateEpochDay).replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleLarge, color = PetText, fontWeight = FontWeight.Bold)
+        Text("${dailyMeals.size} comidas", style = MaterialTheme.typography.labelLarge, color = PetSecondaryText)
+    }
+    ContentCard(containerColor = PetSky) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("${dailySummary.mealCount} comidas programadas", style = MaterialTheme.typography.titleSmall, color = PetText, fontWeight = FontWeight.Bold)
+                Text("Rutinas activas para este día", style = MaterialTheme.typography.bodySmall, color = PetSecondaryText)
+            }
+            Text("${dailySummary.activeScheduledGrams} g", style = MaterialTheme.typography.titleLarge, color = PetBlue, fontWeight = FontWeight.ExtraBold)
+        }
+        Text("Total programado; no indica alimento dispensado.", style = MaterialTheme.typography.bodySmall, color = PetSecondaryText)
+    }
+    Button(
+        onClick = onNewSchedule,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("newFeedingFab"),
+        shape = RoundedCornerShape(18.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = PetBlue, contentColor = Color.White)
+    ) {
+        Icon(Icons.Filled.Add, contentDescription = null)
+        Spacer(Modifier.width(8.dp))
+        Text("Nueva comida", fontWeight = FontWeight.Bold)
+    }
+    if (state.isLoading) CircularProgressIndicator(color = PetBlue)
+    if (dailyMeals.isEmpty()) {
+        ContentCard(containerColor = PetSky) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PetDog(Modifier.size(width = 72.dp, height = 82.dp), DogMood.Neutral)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Día tranquilo", style = MaterialTheme.typography.titleMedium, color = PetText, fontWeight = FontWeight.Bold)
+                    Text("No hay comidas programadas para esta fecha.", style = MaterialTheme.typography.bodyMedium, color = PetSecondaryText)
+                }
+            }
+        }
+    } else {
+        dailyMeals.forEach { meal ->
+            CalendarMealCard(
+                meal = meal,
+                mission = state.missionHistory.firstOrNull { it.occurrenceId == com.tecsup.petmin.data.FeedingOccurrenceEntity.idFor(meal.schedule.id, meal.scheduledAtEpochMillis) },
+                onEdit = { onSelectDate(state.selectedDateEpochDay); onEdit(meal.schedule) },
+                onDelete = { pendingDelete = meal.schedule },
+                onActiveChange = { enabled -> onActiveChange(meal.schedule, enabled) }
+            )
+        }
+    }
+    OutlinedButton(onClick = onRequestNotifications, modifier = Modifier.fillMaxWidth()) { Text("Activar avisos educativos") }
+    state.errorMessage?.let { FeedbackText(it, isError = true) }
+    state.noticeMessage?.let { FeedbackText(it) }
+
     ContentCard(containerColor = PetSky) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Image(
@@ -632,117 +737,35 @@ private fun FeedingScreen(
         }
     }
 
-    SectionHeading("Rutinas de alimentación")
-    val now = System.currentTimeMillis()
-    val nextMeal = state.schedules.filter { it.isActive }.mapNotNull { schedule ->
-        runCatching { schedule to FeedingReminderPlanner.next(schedule, now) }.getOrNull()
-    }.minByOrNull { it.second.scheduledAtEpochMillis }
-    if (nextMeal != null) {
-        val (nextSchedule, nextOccurrence) = nextMeal
-        ContentCard(containerColor = PetSky) {
-            Text("Próxima comida · ${nextSchedule.name}", style = MaterialTheme.typography.titleMedium, color = PetText, fontWeight = FontWeight.Bold)
-            Text("${java.text.SimpleDateFormat("EEE d MMM · HH:mm", java.util.Locale.forLanguageTag("es-PE")).format(java.util.Date(nextOccurrence.scheduledAtEpochMillis))} · ${nextSchedule.amountGrams} g", style = MaterialTheme.typography.titleLarge, color = PetBlue, fontWeight = FontWeight.ExtraBold)
-            Text("Aviso educativo ${nextSchedule.notificationLeadMinutes} minutos antes. La hora del aviso puede variar por Android y sus permisos.", style = MaterialTheme.typography.bodyMedium, color = PetSecondaryText)
-        }
-    } else {
-        EmptyStateCard(icon = Icons.Filled.AccessTime, title = "Sin comidas activas", description = "Agrega una rutina para organizar la próxima comida.")
-    }
-    OutlinedButton(onClick = onRequestNotifications, modifier = Modifier.fillMaxWidth()) { Text("Activar avisos educativos") }
-    if (state.isLoading) {
-        CircularProgressIndicator(color = PetBlue)
-    } else if (state.schedules.isEmpty()) {
-        EmptyStateCard(
-            icon = Icons.Filled.AccessTime,
-            title = "No hay horarios configurados",
-            description = "Agrega un horario para guardarlo localmente. No activará el dispensador.",
-            illustration = R.drawable.pet_food_bowl
+    if (state.isPlanOpen) {
+        FeedingPlanBottomSheet(
+            state = state,
+            onCount = onPlanCount,
+            onCustomize = onPlanCustomize,
+            onAddExisting = onPlanAddExisting,
+            onEditPlan = onPlanEdit,
+            onAddMeal = onPlanAddMeal,
+            onRemoveMeal = onPlanRemoveMeal,
+            onMealChange = onPlanMealChange,
+            onSave = onPlanSave,
+            onClose = onPlanClose,
+            context = context
         )
-    } else {
-        state.schedules.sortedBy { it.timeMinutes }.forEach { schedule ->
-            FeedingScheduleCard(
-                schedule = schedule,
-                onEdit = { onEdit(schedule); showForm = true },
-                onDelete = { pendingDelete = schedule },
-                onActiveChange = { enabled -> onActiveChange(schedule, enabled) }
-            )
-        }
-    }
-
-    Button(
-        onClick = { onCancel(); showForm = true },
-        modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
-        shape = RoundedCornerShape(50.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = PetBlue)
-    ) {
-        Text("Agregar comida", fontWeight = FontWeight.Bold)
-        Spacer(Modifier.width(8.dp))
-        Icon(Icons.Filled.AccessTime, contentDescription = null)
-    }
-    if (showForm) ContentCard(containerColor = PetLemon) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Column(Modifier.weight(1f)) {
-                    Text("RUTINA RECURRENTE", style = MaterialTheme.typography.labelMedium, color = PetBlue, fontWeight = FontWeight.Bold)
-                    Text(if (state.editingId == null) "Nueva comida" else "Editar comida", style = MaterialTheme.typography.titleLarge, color = PetText, fontWeight = FontWeight.Bold)
-                }
-                Image(painterResource(R.drawable.pet_feeder), contentDescription = null, modifier = Modifier.size(76.dp), contentScale = ContentScale.Fit)
-            }
-            OutlinedTextField(
-                value = state.name,
-                onValueChange = onNameChange,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Nombre de la comida") },
-                placeholder = { Text("Desayuno, almuerzo, cena…") },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = Color.White, focusedContainerColor = Color.White)
-            )
-            Text("Hora de la comida", style = MaterialTheme.typography.labelLarge, color = PetText, fontWeight = FontWeight.SemiBold)
-            OutlinedButton(
-                onClick = {
-                    val parts = state.time.split(":")
-                    val hour = parts.getOrNull(0)?.toIntOrNull() ?: 8
-                    val minute = parts.getOrNull(1)?.toIntOrNull() ?: 0
-                    android.app.TimePickerDialog(context, { _, selectedHour, selectedMinute ->
-                        onTimeChange("%02d:%02d".format(selectedHour, selectedMinute))
-                    }, hour, minute, true).show()
-                },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                shape = RoundedCornerShape(16.dp)
-            ) { Text(if (state.time.isBlank()) "Seleccionar hora (24 h)" else state.time) }
-            Text("Se repite", style = MaterialTheme.typography.labelLarge, color = PetText, fontWeight = FontWeight.SemiBold)
-            WeekdaySelector(state.selectedWeekdays, onWeekdayToggle)
-            OutlinedTextField(
-                value = state.amountGrams,
-                onValueChange = onAmountChange,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Cantidad de alimento (gramos)") },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = Color.White, focusedContainerColor = Color.White),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-            )
-            state.errorMessage?.let { FeedbackText(it, isError = true) }
-            state.noticeMessage?.let { FeedbackText(it) }
-            Text("Aviso educativo: 30 minutos antes de la comida.", style = MaterialTheme.typography.bodySmall, color = PetSecondaryText)
-            Text("La rutina no acciona el dispensador. La misión es opcional y no reemplaza la alimentación de tu mascota.", style = MaterialTheme.typography.bodySmall, color = PetSecondaryText)
-            Button(
-                onClick = onSave,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                shape = RoundedCornerShape(50.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = PetBlue)
-            ) {
-                Text(if (state.editingId == null) "Guardar comida" else "Guardar cambios")
-            }
-            if (state.editingId != null) {
-                OutlinedButton(onClick = { onCancel(); showForm = false }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                    Text("Cancelar edición")
-                }
-            }
-            if (state.editingId == null) {
-                TextButton(onClick = { onCancel(); showForm = false }, modifier = Modifier.fillMaxWidth()) { Text("Cancelar") }
-            }
-        }
+    } else if (state.isFormOpen) {
+        FeedingScheduleBottomSheet(
+            state = state,
+            onNameChange = onNameChange,
+            onTimeChange = onTimeChange,
+            onAmountChange = onAmountChange,
+            onWeekdayToggle = onWeekdayToggle,
+            onDraftDate = onDraftDate,
+            onEndDate = onEndDate,
+            onOneTimeChange = onOneTimeChange,
+            onDraftActiveChange = onDraftActiveChange,
+            onSave = onSave,
+            onCancel = { onCancel() },
+            context = context
+        )
     }
 
     SectionHeading("Historial de alimentación")
@@ -787,6 +810,432 @@ private fun FeedingScreen(
             },
             dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancelar") } }
         )
+    }
+}
+
+@Composable
+private fun FeedingMonthlyCalendar(
+    schedules: List<FeedingScheduleEntity>,
+    monthEpochDay: Long,
+    selectedEpochDay: Long,
+    onSelectDate: (Long) -> Unit,
+    onMoveMonth: (Int) -> Unit,
+    onToday: () -> Unit
+) {
+    val monthDate = java.util.Date(monthEpochDay * 86_400_000L)
+    val monthLabel = java.text.SimpleDateFormat("MMMM yyyy", java.util.Locale.forLanguageTag("es-PE")).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(monthDate)
+        .replaceFirstChar { it.uppercase() }
+    val today = FeedingCalendarPlanner.today()
+    ContentCard(containerColor = Color.White) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { onMoveMonth(-1) }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Mes anterior") }
+            Text(monthLabel, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, color = PetText, fontWeight = FontWeight.Bold)
+            TextButton(onClick = onToday) { Text("Hoy", color = PetBlue, fontWeight = FontWeight.Bold) }
+            TextButton(onClick = { onMoveMonth(1) }) { Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Mes siguiente") }
+        }
+        val weekdayLabels = listOf("L", "M", "X", "J", "V", "S", "D")
+        Row(Modifier.fillMaxWidth()) {
+            weekdayLabels.forEach { label ->
+                Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = PetSecondaryText, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            }
+        }
+        val days = FeedingCalendarPlanner.monthGrid(monthEpochDay)
+        days.chunked(7).forEach { week ->
+            Row(Modifier.fillMaxWidth()) {
+                week.forEach { cell ->
+                    val meals = FeedingCalendarPlanner.mealsForDate(schedules, cell.epochDay)
+                    val selected = cell.epochDay == selectedEpochDay
+                    val spokenDate = "${FeedingCalendarPlanner.formatDate(cell.epochDay)}, ${meals.size} comidas"
+                    Column(
+                        Modifier.weight(1f).height(54.dp).clickable { onSelectDate(cell.epochDay) }.semantics { contentDescription = spokenDate }.padding(vertical = 2.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Surface(
+                            modifier = Modifier.size(32.dp),
+                            shape = CircleShape,
+                            color = if (selected) PetBlue else Color.Transparent,
+                            border = if (cell.epochDay == today && !selected) BorderStroke(1.dp, PetBlue) else null
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    FeedingCalendarPlanner.dateParts(cell.epochDay).day.toString(),
+                                    color = when { selected -> Color.White; !cell.belongsToMonth -> PetBorder; else -> PetText },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (selected || cell.epochDay == today) FontWeight.Bold else FontWeight.Normal
+                                )
+                            }
+                        }
+                        Box(
+                            Modifier.size(5.dp).background(
+                                when {
+                                    meals.any { it.schedule.isActive } -> PetCyan
+                                    meals.isNotEmpty() -> PetBorder
+                                    else -> Color.Transparent
+                                },
+                                CircleShape
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CalendarMealCard(
+    meal: ScheduledMeal,
+    mission: com.tecsup.petmin.data.FeedingOccurrenceEntity?,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onActiveChange: (Boolean) -> Unit
+) {
+    val schedule = meal.schedule
+    ContentCard(containerColor = if (schedule.isActive) PetMint else PetSky) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.width(5.dp).height(94.dp).background(if (schedule.isActive) PetBlue else PetBorder, RoundedCornerShape(50)))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(formatTime(schedule.timeMinutes), style = MaterialTheme.typography.titleLarge, color = PetBlue, fontWeight = FontWeight.ExtraBold)
+                Text(schedule.name, style = MaterialTheme.typography.titleMedium, color = PetText, fontWeight = FontWeight.Bold)
+                Text("${schedule.amountGrams} g · ${if (schedule.isOneTime) "Comida única" else "Cada " + formatWeekdays(schedule.daysOfWeekMask)}", style = MaterialTheme.typography.bodyMedium, color = PetSecondaryText)
+                Text(
+                    when {
+                        !schedule.isActive -> "Pausada"
+                        mission?.missionStatus == "COMPLETED" -> "Activa"
+                        else -> "Activa · pendiente"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (schedule.isActive) PetBlue else PetSecondaryText,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    when (mission?.missionStatus) {
+                        "COMPLETED" -> "Misión educativa completada · ${mission.pointsAwarded} puntos"
+                        "IN_PROGRESS" -> "Misión educativa en progreso"
+                        else -> "Misión educativa disponible"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = PetSecondaryText
+                )
+            }
+            Image(painterResource(R.drawable.pet_food_bowl), contentDescription = null, modifier = Modifier.size(56.dp), contentScale = ContentScale.Fit)
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${if (schedule.isActive) "Activa" else "Pausada"} · avisar 30 min antes", style = MaterialTheme.typography.labelSmall, color = PetSecondaryText)
+                Switch(checked = schedule.isActive, onCheckedChange = onActiveChange)
+            }
+            Row {
+                TextButton(onClick = onEdit) { Text("Editar") }
+                TextButton(onClick = onDelete) { Text("Eliminar") }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FeedingScheduleBottomSheet(
+    state: FeedingUiState,
+    onNameChange: (String) -> Unit,
+    onTimeChange: (String) -> Unit,
+    onAmountChange: (String) -> Unit,
+    onWeekdayToggle: (Int) -> Unit,
+    onDraftDate: (Long) -> Unit,
+    onEndDate: (Long?) -> Unit,
+    onOneTimeChange: (Boolean) -> Unit,
+    onDraftActiveChange: (Boolean) -> Unit,
+    onSave: () -> Unit,
+    onCancel: () -> Unit,
+    context: android.content.Context
+) {
+    var showEndDate by remember(state.editingId, state.endDateEpochDay) { mutableStateOf(state.endDateEpochDay != null) }
+    ModalBottomSheet(onDismissRequest = onCancel, containerColor = PetBackground) {
+        Column(
+            Modifier.fillMaxWidth().heightIn(max = 690.dp).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 26.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text("PROGRAMACIÓN", style = MaterialTheme.typography.labelMedium, color = PetBlue, fontWeight = FontWeight.Bold)
+                    Text(if (state.editingId == null) "Nueva comida" else "Editar comida", style = MaterialTheme.typography.titleLarge, color = PetText, fontWeight = FontWeight.Bold)
+                }
+                PetDog(Modifier.size(width = 62.dp, height = 68.dp), DogMood.Happy)
+            }
+            OutlinedTextField(value = state.name, onValueChange = onNameChange, modifier = Modifier.fillMaxWidth(), label = { Text("Nombre de la comida") }, placeholder = { Text("Desayuno, almuerzo, cena…") }, singleLine = true, shape = RoundedCornerShape(16.dp), colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = Color.White, focusedContainerColor = Color.White))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = state.isOneTime, onClick = { onOneTimeChange(true) }, label = { Text("Una sola vez") })
+                FilterChip(selected = !state.isOneTime, onClick = { onOneTimeChange(false) }, label = { Text("Cada semana") })
+            }
+            OutlinedButton(onClick = {
+                val parts = FeedingCalendarPlanner.dateParts(state.draftDateEpochDay)
+                android.app.DatePickerDialog(context, { _, year, month, day -> onDraftDate(FeedingCalendarPlanner.dateEpochDay(year, month, day)) }, parts.year, parts.month, parts.day).show()
+            }, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp), shape = RoundedCornerShape(16.dp)) {
+                Text("Fecha ${if (state.isOneTime) "de la comida" else "de inicio"}: ${FeedingCalendarPlanner.formatDate(state.draftDateEpochDay)}")
+            }
+            Text("Hora programada", style = MaterialTheme.typography.labelLarge, color = PetText, fontWeight = FontWeight.SemiBold)
+            OutlinedButton(onClick = {
+                val parts = state.time.split(":")
+                val hour = parts.getOrNull(0)?.toIntOrNull() ?: 8
+                val minute = parts.getOrNull(1)?.toIntOrNull() ?: 0
+                android.app.TimePickerDialog(context, { _, h, m -> onTimeChange("%02d:%02d".format(h, m)) }, hour, minute, true).show()
+            }, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp), shape = RoundedCornerShape(16.dp)) {
+                Text(if (state.time.isBlank()) "Seleccionar hora · 24 horas" else state.time)
+            }
+            if (!state.isOneTime) {
+                Text("Se repite en", style = MaterialTheme.typography.labelLarge, color = PetText, fontWeight = FontWeight.SemiBold)
+                WeekdaySelector(state.selectedWeekdays, onWeekdayToggle)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Definir fecha de finalización", style = MaterialTheme.typography.bodyMedium, color = PetText)
+                    Switch(checked = showEndDate, onCheckedChange = { enabled -> showEndDate = enabled; onEndDate(if (enabled) state.draftDateEpochDay else null) })
+                }
+                if (showEndDate) OutlinedButton(onClick = {
+                    val parts = FeedingCalendarPlanner.dateParts(state.endDateEpochDay ?: state.draftDateEpochDay)
+                    android.app.DatePickerDialog(context, { _, year, month, day -> onEndDate(FeedingCalendarPlanner.dateEpochDay(year, month, day)) }, parts.year, parts.month, parts.day).show()
+                }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
+                    Text("Finaliza: ${FeedingCalendarPlanner.formatDate(state.endDateEpochDay ?: state.draftDateEpochDay)}")
+                }
+            }
+            OutlinedTextField(value = state.amountGrams, onValueChange = onAmountChange, modifier = Modifier.fillMaxWidth(), label = { Text("Cantidad en gramos") }, singleLine = true, shape = RoundedCornerShape(16.dp), colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = Color.White, focusedContainerColor = Color.White), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(if (state.draftIsActive) "Rutina activa" else "Rutina pausada", style = MaterialTheme.typography.bodyMedium, color = PetText)
+                Switch(checked = state.draftIsActive, onCheckedChange = onDraftActiveChange)
+            }
+            Text("Aviso educativo 30 minutos antes. Puede variar según las restricciones de Android.", style = MaterialTheme.typography.bodySmall, color = PetSecondaryText)
+            Text("La misión es opcional. Esta programación no controla el dispensador.", style = MaterialTheme.typography.bodySmall, color = PetSecondaryText)
+            state.errorMessage?.let { FeedbackText(it, isError = true) }
+            state.noticeMessage?.let { FeedbackText(it) }
+            Button(onClick = onSave, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(50.dp), colors = ButtonDefaults.buttonColors(containerColor = PetBlue)) {
+                Text(if (state.editingId == null) "Guardar comida" else "Guardar cambios")
+            }
+            OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Cancelar") }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FeedingPlanBottomSheet(
+    state: FeedingUiState,
+    onCount: (Int) -> Unit,
+    onCustomize: () -> Unit,
+    onAddExisting: () -> Unit,
+    onEditPlan: () -> Unit,
+    onAddMeal: () -> Unit,
+    onRemoveMeal: (Long) -> Unit,
+    onMealChange: (Long, FeedingPlanMealDraft.() -> FeedingPlanMealDraft) -> Unit,
+    onSave: () -> Unit,
+    onClose: () -> Unit,
+    context: android.content.Context
+) {
+    ModalBottomSheet(onDismissRequest = onClose, containerColor = PetBackground) {
+        Column(
+            Modifier.fillMaxWidth().heightIn(max = 780.dp).verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp).padding(bottom = 26.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text("ALIMENTACIÓN", style = MaterialTheme.typography.labelMedium, color = PetBlue, fontWeight = FontWeight.Bold)
+                    Text("Plan de alimentación", style = MaterialTheme.typography.titleLarge, color = PetText, fontWeight = FontWeight.ExtraBold)
+                    Text("Organiza las comidas de tu mascota.", style = MaterialTheme.typography.bodyMedium, color = PetSecondaryText)
+                }
+                PetDog(Modifier.size(width = 64.dp, height = 70.dp), DogMood.Happy)
+            }
+
+            when (state.planMode) {
+                FeedingPlanMode.CHOOSE_COUNT -> {
+                    ContentCard(containerColor = Color.White) {
+                        Text("¿Cuántas comidas quieres programar al día?", style = MaterialTheme.typography.titleMedium, color = PetText, fontWeight = FontWeight.Bold)
+                        Text("Puedes añadir o quitar comidas después. Esta elección no es una recomendación veterinaria.", style = MaterialTheme.typography.bodySmall, color = PetSecondaryText)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedButton(onClick = { onCount(2) }, modifier = Modifier.weight(1f).heightIn(min = 54.dp), shape = RoundedCornerShape(18.dp)) { Text("2 comidas") }
+                            OutlinedButton(onClick = { onCount(3) }, modifier = Modifier.weight(1f).heightIn(min = 54.dp), shape = RoundedCornerShape(18.dp)) { Text("3 comidas") }
+                        }
+                        Button(onClick = onCustomize, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(50.dp), colors = ButtonDefaults.buttonColors(containerColor = PetBlue)) { Text("Personalizar") }
+                    }
+                }
+                FeedingPlanMode.EXISTING -> {
+                    ContentCard(containerColor = Color.White) {
+                        Text("Tu plan actual", style = MaterialTheme.typography.titleMedium, color = PetText, fontWeight = FontWeight.Bold)
+                        state.schedules.sortedBy { it.timeMinutes }.forEach { schedule ->
+                            Text("${formatTime(schedule.timeMinutes)} · ${schedule.name} · ${schedule.amountGrams} g · ${if (schedule.isActive) "Activa" else "Pausada"}", style = MaterialTheme.typography.bodyMedium, color = PetSecondaryText)
+                        }
+                        Button(onClick = onAddExisting, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(50.dp), colors = ButtonDefaults.buttonColors(containerColor = PetBlue)) { Text("Añadir otra comida") }
+                        OutlinedButton(onClick = onEditPlan, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp), shape = RoundedCornerShape(18.dp)) { Text("Editar plan") }
+                    }
+                }
+                FeedingPlanMode.EDIT -> {
+                    Text("${state.planMeals.size} ${if (state.planMeals.size == 1) "comida" else "comidas"} en este plan", style = MaterialTheme.typography.titleMedium, color = PetText, fontWeight = FontWeight.Bold)
+                    state.planMeals.forEachIndexed { index, draft ->
+                        PlanMealEditorCard(
+                            index = index,
+                            draft = draft,
+                            selectedDate = state.selectedDateEpochDay,
+                            onChange = { transform -> onMealChange(draft.draftId, transform) },
+                            onRemove = { onRemoveMeal(draft.draftId) },
+                            context = context,
+                            canRemove = state.planMeals.size > 1
+                        )
+                    }
+                    OutlinedButton(onClick = onAddMeal, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = RoundedCornerShape(18.dp)) {
+                        Icon(Icons.Filled.Add, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Añadir otra comida")
+                    }
+                    state.planErrorMessage?.let { FeedbackText(it, isError = true) }
+                    state.planNoticeMessage?.let { FeedbackText(it) }
+                    Text("Las cantidades las eliges tú con orientación adulta. No se dispensa alimento desde esta pantalla.", style = MaterialTheme.typography.bodySmall, color = PetSecondaryText)
+                    Button(
+                        onClick = onSave,
+                        enabled = !state.isPlanSaving,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
+                        shape = RoundedCornerShape(50.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = PetBlue)
+                    ) {
+                        if (state.isPlanSaving) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
+                        else Text("Guardar plan")
+                    }
+                    OutlinedButton(onClick = onClose, modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp), shape = RoundedCornerShape(18.dp)) { Text("Cancelar") }
+                }
+                null -> Unit
+            }
+            if (state.planMode != FeedingPlanMode.EDIT) {
+                OutlinedButton(onClick = onClose, modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp), shape = RoundedCornerShape(18.dp)) { Text("Cerrar") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlanMealEditorCard(
+    index: Int,
+    draft: FeedingPlanMealDraft,
+    selectedDate: Long,
+    onChange: (FeedingPlanMealDraft.() -> FeedingPlanMealDraft) -> Unit,
+    onRemove: () -> Unit,
+    context: android.content.Context,
+    canRemove: Boolean
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, PetBorder),
+        colors = CardDefaults.cardColors(containerColor = if (index % 2 == 0) Color.White else PetSky),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Comida ${index + 1}", style = MaterialTheme.typography.titleSmall, color = PetText, fontWeight = FontWeight.Bold)
+                if (canRemove) TextButton(onClick = onRemove) { Text("Quitar") }
+            }
+            OutlinedTextField(
+                value = draft.name,
+                onValueChange = { value -> onChange { copy(name = value) } },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
+                label = { Text("Nombre") },
+                placeholder = { Text("Primera comida") },
+                singleLine = true,
+                shape = RoundedCornerShape(15.dp),
+                colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = Color.White, focusedContainerColor = Color.White)
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(
+                    onClick = {
+                        val parts = draft.time.split(":")
+                        val hour = parts.getOrNull(0)?.toIntOrNull() ?: 8
+                        val minute = parts.getOrNull(1)?.toIntOrNull() ?: 0
+                        android.app.TimePickerDialog(context, { _, h, m -> onChange { copy(time = "%02d:%02d".format(h, m)) } }, hour, minute, true).show()
+                    },
+                    modifier = Modifier.weight(0.85f).heightIn(min = 52.dp),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Icon(Icons.Filled.AccessTime, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text(draft.time.ifBlank { "Hora" })
+                }
+                OutlinedTextField(
+                    value = draft.amountGrams,
+                    onValueChange = { value -> onChange { copy(amountGrams = value.filter(Char::isDigit)) } },
+                    modifier = Modifier.weight(1.15f),
+                    label = { Text("Gramos") },
+                    suffix = { Text("g") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = Color.White, focusedContainerColor = Color.White)
+                )
+            }
+            TextButton(onClick = { onChange { copy(advancedOpen = !advancedOpen) } }) {
+                Text(if (draft.advancedOpen) "Ocultar opciones avanzadas" else "Opciones avanzadas")
+            }
+            if (draft.advancedOpen) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(
+                        selected = !draft.isOneTime && draft.daysOfWeekMask == DayOfWeekMask.ALL_DAYS,
+                        onClick = { onChange { copy(isOneTime = false, daysOfWeekMask = DayOfWeekMask.ALL_DAYS) } },
+                        label = { Text("Repetir todos los días") }
+                    )
+                    FilterChip(
+                        selected = draft.isOneTime,
+                        onClick = { onChange { copy(isOneTime = true, startDateEpochDay = startDateEpochDay ?: selectedDate, endDateEpochDay = null) } },
+                        label = { Text("Una sola vez") }
+                    )
+                }
+                if (!draft.isOneTime) {
+                    FilterChip(
+                        selected = draft.daysOfWeekMask != DayOfWeekMask.ALL_DAYS,
+                        onClick = { onChange { copy(daysOfWeekMask = if (daysOfWeekMask == DayOfWeekMask.ALL_DAYS) DayOfWeekMask.fromDays(setOf(FeedingCalendarPlanner.isoWeekday(selectedDate))) else DayOfWeekMask.ALL_DAYS) } },
+                        label = { Text(if (draft.daysOfWeekMask == DayOfWeekMask.ALL_DAYS) "Elegir días" else "Días seleccionados") }
+                    )
+                    if (draft.daysOfWeekMask != DayOfWeekMask.ALL_DAYS) {
+                        WeekdaySelector(DayOfWeekMask.toDays(draft.daysOfWeekMask)) { day ->
+                            onChange {
+                                val days = DayOfWeekMask.toDays(daysOfWeekMask).toMutableSet().apply { if (!add(day)) remove(day) }
+                                copy(daysOfWeekMask = DayOfWeekMask.fromDays(days))
+                            }
+                        }
+                    }
+                }
+                if (draft.isOneTime) {
+                    OutlinedButton(onClick = {
+                        val date = draft.startDateEpochDay ?: selectedDate
+                        val parts = FeedingCalendarPlanner.dateParts(date)
+                        android.app.DatePickerDialog(context, { _, year, month, day -> onChange { copy(startDateEpochDay = FeedingCalendarPlanner.dateEpochDay(year, month, day)) } }, parts.year, parts.month, parts.day).show()
+                    }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                        Text("Fecha: ${FeedingCalendarPlanner.formatDate(draft.startDateEpochDay ?: selectedDate)}")
+                    }
+                } else {
+                    OutlinedButton(onClick = {
+                        val parts = FeedingCalendarPlanner.dateParts(draft.startDateEpochDay ?: selectedDate)
+                        android.app.DatePickerDialog(context, { _, year, month, day -> onChange { copy(startDateEpochDay = FeedingCalendarPlanner.dateEpochDay(year, month, day)) } }, parts.year, parts.month, parts.day).show()
+                    }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                        Text(draft.startDateEpochDay?.let { "Inicia: ${FeedingCalendarPlanner.formatDate(it)}" } ?: "Añadir fecha de inicio (opcional)")
+                    }
+                    OutlinedButton(onClick = {
+                        if (draft.endDateEpochDay != null) onChange { copy(endDateEpochDay = null) }
+                        else {
+                            val parts = FeedingCalendarPlanner.dateParts(selectedDate)
+                            android.app.DatePickerDialog(context, { _, year, month, day -> onChange { copy(endDateEpochDay = FeedingCalendarPlanner.dateEpochDay(year, month, day)) } }, parts.year, parts.month, parts.day).show()
+                        }
+                    }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                        Text(draft.endDateEpochDay?.let { "Finaliza: ${FeedingCalendarPlanner.formatDate(it)} · Quitar" } ?: "Añadir fecha de fin (opcional)")
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(if (draft.isActive) "Rutina activa" else "Rutina pausada", style = MaterialTheme.typography.bodyMedium, color = PetText)
+                    Switch(checked = draft.isActive, onCheckedChange = { active -> onChange { copy(isActive = active) } })
+                }
+            } else {
+                Text(
+                    if (draft.isOneTime) "Comida única · ${draft.startDateEpochDay?.let(FeedingCalendarPlanner::formatDate) ?: "fecha pendiente"}"
+                    else "Se repite todos los días",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = PetSecondaryText
+                )
+            }
+        }
     }
 }
 
@@ -1335,37 +1784,6 @@ private fun ProfileScreen(
 @Composable
 private fun SectionHeading(title: String) {
     Text(title, style = MaterialTheme.typography.titleLarge, color = PetText, fontWeight = FontWeight.Bold)
-}
-
-@Composable
-private fun FeedingScheduleCard(
-    schedule: FeedingScheduleEntity,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit,
-    onActiveChange: (Boolean) -> Unit
-) {
-    ContentCard(containerColor = PetMint) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Image(painterResource(R.drawable.pet_food_bowl), contentDescription = null, modifier = Modifier.size(width = 72.dp, height = 66.dp), contentScale = ContentScale.Fit)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(schedule.name, style = MaterialTheme.typography.titleMedium, color = PetText, fontWeight = FontWeight.Bold)
-                Text(formatTime(schedule.timeMinutes), style = MaterialTheme.typography.titleLarge, color = PetBlue, fontWeight = FontWeight.Bold)
-                Text("${schedule.amountGrams} g de alimento", style = MaterialTheme.typography.bodyLarge, color = PetText)
-                Text(formatWeekdays(schedule.daysOfWeekMask), style = MaterialTheme.typography.bodySmall, color = PetSecondaryText)
-                Text("Aviso ${schedule.notificationLeadMinutes} min antes", style = MaterialTheme.typography.labelSmall, color = PetSecondaryText)
-            }
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(if (schedule.isActive) "Rutina activa" else "Rutina pausada", style = MaterialTheme.typography.labelLarge, color = PetSecondaryText)
-                Switch(checked = schedule.isActive, onCheckedChange = onActiveChange)
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = onEdit, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Editar") }
-                TextButton(onClick = onDelete, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Eliminar") }
-            }
-        }
-    }
 }
 
 @Composable
