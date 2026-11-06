@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -15,6 +16,34 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class PetMinDatabasePersistenceTest {
+    @Test
+    fun servoAttemptIsClaimedOnceAndSurvivesReopen() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val name = "petmin-servo-claim-test.db"
+        context.deleteDatabase(name)
+        var db = openDatabase(context, name)
+        try {
+            val row = FeedingOccurrenceEntity("test-occurrence", 1, 1_000L, 40)
+            db.feedingOccurrenceDao().insertIfAbsent(row)
+            assertEquals(0, db.mealServoDao().claim(row.occurrenceId, 2_000))
+            db.feedingOccurrenceDao().upsert(row.copy(missionStatus = "COMPLETED", correctAnswers = 5))
+            val attempts = (1..8).map {
+                async(kotlinx.coroutines.Dispatchers.IO) {
+                    db.mealServoDao().claim(row.occurrenceId, 2_000)
+                }
+            }
+            assertEquals(1, attempts.sumOf { it.await() })
+            db.mealServoDao().finish(row.occurrenceId, "SERVO_APPLIED", 3_000)
+            db.close()
+            db = openDatabase(context, name)
+            assertEquals("SERVO_APPLIED", db.feedingOccurrenceDao().get(row.occurrenceId)!!.feedingStatus)
+            assertEquals(0, db.mealServoDao().claim(row.occurrenceId, 4_000))
+        } finally {
+            if (db.isOpen) db.close()
+            context.deleteDatabase(name)
+        }
+    }
+
     @Test
     fun profileAndFeedingSchedulePersistAfterDatabaseReopen() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()

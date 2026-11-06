@@ -78,14 +78,14 @@ class FeedingReminderReceiver : android.content.BroadcastReceiver() {
                 if (!saved.isActive) return@launch
                 val now = System.currentTimeMillis()
                 val selectedDate = FeedingCalendarPlanner.localDateEpochDay(scheduledAt)
-                if (saved.timeMinutes != localMinutes(scheduledAt) || !FeedingCalendarPlanner.occursOn(saved, selectedDate) || scheduledAt <= now) {
-                    PetMinReminderScheduler(context).schedule(saved, now + 60_000L)
+                if (saved.timeMinutes != localMinutes(scheduledAt) || !FeedingCalendarPlanner.occursOn(saved, selectedDate) || scheduledAt > now || selectedDate != FeedingCalendarPlanner.localDateEpochDay(now)) {
+                    PetMinReminderScheduler(context).schedule(saved, now)
                     return@launch
                 }
                 if (!NotificationManagerCompat.from(context).areNotificationsEnabled() ||
                     (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
                 ) {
-                    PetMinReminderScheduler(context).schedule(saved, now + 60_000L)
+                    PetMinReminderScheduler(context).schedule(saved, now)
                     return@launch
                 }
                 PetMinDatabase.getInstance(context).feedingOccurrenceDao().insertIfAbsent(
@@ -99,7 +99,7 @@ class FeedingReminderReceiver : android.content.BroadcastReceiver() {
                 showNotification(context, scheduleId, scheduledAt, saved.amountGrams)
                 // One-time meals consume their alarm; recurring routines plan their next selected day.
                 if (saved.isOneTime) PetMinReminderScheduler(context).cancel(saved.id)
-                else PetMinReminderScheduler(context).schedule(saved, now + 60_000L)
+                else PetMinReminderScheduler(context).schedule(saved, now)
             } finally {
                 pending.finish()
             }
@@ -113,7 +113,7 @@ class FeedingReminderReceiver : android.content.BroadcastReceiver() {
                 PetMinReminderScheduler.CHANNEL_ID,
                 "Misiones de alimentación",
                 android.app.NotificationManager.IMPORTANCE_DEFAULT
-            ).apply { description = "Avisos educativos previos a los horarios de comida" })
+            ).apply { description = "Cuestionarios a la hora de las comidas" })
         }
         val launch = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -129,8 +129,8 @@ class FeedingReminderReceiver : android.content.BroadcastReceiver() {
         val notification = NotificationCompat.Builder(context, PetMinReminderScheduler.CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification_petmin)
             .setContentTitle("¡PetMin tiene una misión para ti!")
-            .setContentText("Hay una comida programada para las $time. Puedes completar una misión educativa.")
-            .setStyle(NotificationCompat.BigTextStyle().bigText("Hay una comida programada para las $time. Puedes completar una misión educativa y obtener puntos."))
+            .setContentText("Llegó la comida de las $time. Responde las preguntas para solicitar la apertura del servo.")
+            .setStyle(NotificationCompat.BigTextStyle().bigText("Responde correctamente las cinco preguntas de la comida de las $time para solicitar la apertura del servo."))
             .setContentIntent(contentIntent)
             .setAutoCancel(true)
             .build()

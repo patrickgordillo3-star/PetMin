@@ -91,6 +91,14 @@ class FeedingViewModel(
         )
     }
 
+    fun dueMeal(now: Long = System.currentTimeMillis()): com.tecsup.petmin.data.ScheduledMeal? {
+        val state = _uiState.value
+        if (state.isLoading) return null
+        return com.tecsup.petmin.data.MealMissionPolicy.dueMeals(state.schedules, now).firstOrNull { meal ->
+            state.missionHistory.none { it.occurrenceId == FeedingOccurrenceEntity.idFor(meal.schedule.id, meal.scheduledAtEpochMillis) && it.missionStatus == "COMPLETED" }
+        }
+    }
+
     fun customizeMealPlan() {
         _uiState.value = _uiState.value.copy(
             planMode = FeedingPlanMode.EDIT,

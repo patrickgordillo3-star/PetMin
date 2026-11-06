@@ -19,6 +19,7 @@ abstract class PetMinDatabase : RoomDatabase() {
     abstract fun feedingScheduleDao(): FeedingScheduleDao
     abstract fun dispenserConfigDao(): DispenserConfigDao
     abstract fun feedingOccurrenceDao(): FeedingOccurrenceDao
+    abstract fun mealServoDao(): MealServoDao
 
     companion object {
         val MIGRATION_1_2: Migration = object : Migration(1, 2) {

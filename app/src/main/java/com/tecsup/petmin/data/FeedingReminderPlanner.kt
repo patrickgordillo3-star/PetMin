@@ -27,7 +27,7 @@ object FeedingReminderPlanner {
             }
             if (meal.timeInMillis <= nowEpochMillis) continue
             val reminder = meal.clone() as Calendar
-            reminder.add(Calendar.MINUTE, -schedule.notificationLeadMinutes)
+            // El juego se anuncia a la hora real de la comida; se conserva el campo legacy en Room.
             if (reminder.timeInMillis > nowEpochMillis) {
                 return PlannedFeedingReminder(meal.timeInMillis, reminder.timeInMillis)
             }

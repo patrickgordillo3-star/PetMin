@@ -8,17 +8,17 @@ import java.util.TimeZone
 class FeedingReminderPlannerTest {
     private val zone = TimeZone.getTimeZone("America/Lima")
 
-    @Test fun mealAt1530ProducesReminderAt1500() {
+    @Test fun mealAt1530ProducesGameReminderAt1530() {
         val now = calendar(2026, Calendar.JUNE, 18, 12, 0).timeInMillis
         val result = FeedingReminderPlanner.next(FeedingScheduleEntity(id = 3, timeMinutes = 15 * 60 + 30, amountGrams = 40), now, zone)
-        assertEquals(calendar(2026, Calendar.JUNE, 18, 15, 0).timeInMillis, result.reminderAtEpochMillis)
+        assertEquals(calendar(2026, Calendar.JUNE, 18, 15, 30).timeInMillis, result.reminderAtEpochMillis)
         assertEquals(calendar(2026, Calendar.JUNE, 18, 15, 30).timeInMillis, result.scheduledAtEpochMillis)
     }
 
-    @Test fun reminderForAfterMidnightMealCanFallOnPreviousDate() {
+    @Test fun afterMidnightMealReminderUsesMealDate() {
         val now = calendar(2026, Calendar.JUNE, 18, 23, 30).timeInMillis
         val result = FeedingReminderPlanner.next(FeedingScheduleEntity(id = 4, timeMinutes = 15, amountGrams = 30), now, zone)
-        assertEquals(calendar(2026, Calendar.JUNE, 18, 23, 45).timeInMillis, result.reminderAtEpochMillis)
+        assertEquals(calendar(2026, Calendar.JUNE, 19, 0, 15).timeInMillis, result.reminderAtEpochMillis)
         assertEquals(calendar(2026, Calendar.JUNE, 19, 0, 15).timeInMillis, result.scheduledAtEpochMillis)
     }
 
@@ -32,7 +32,7 @@ class FeedingReminderPlannerTest {
         )
         val result = FeedingReminderPlanner.next(monday, now, zone)
         assertEquals(calendar(2026, Calendar.JUNE, 22, 7, 0).timeInMillis, result.scheduledAtEpochMillis)
-        assertEquals(calendar(2026, Calendar.JUNE, 22, 6, 30).timeInMillis, result.reminderAtEpochMillis)
+        assertEquals(calendar(2026, Calendar.JUNE, 22, 7, 0).timeInMillis, result.reminderAtEpochMillis)
     }
 
     @Test fun sundayOnlyRoutineCanHaveASeparateSundayOccurrence() {
@@ -59,7 +59,7 @@ class FeedingReminderPlannerTest {
         )
         val planned = FeedingReminderPlanner.next(single, now, zone)
         assertEquals(calendar(2026, Calendar.JUNE, 25, 8, 0).timeInMillis, planned.scheduledAtEpochMillis)
-        assertEquals(calendar(2026, Calendar.JUNE, 25, 7, 30).timeInMillis, planned.reminderAtEpochMillis)
+        assertEquals(calendar(2026, Calendar.JUNE, 25, 8, 0).timeInMillis, planned.reminderAtEpochMillis)
     }
 
     @Test fun eachRoutineDateGetsItsOwnOccurrenceId() {

@@ -1,0 +1,40 @@
+package com.tecsup.petmin.data.esp32
+
+import org.eclipse.paho.client.mqttv3.MqttException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import javax.net.ssl.SSLException
+
+/** Mensajes útiles sin exponer contraseñas ni detalles de excepciones externas. */
+object MqttDiagnostics {
+    fun connectionError(error: Throwable): String {
+        val causes = generateSequence(error) { it.cause }.take(10).toList()
+        val codes = causes.filterIsInstance<MqttException>().map { it.reasonCode }
+        val code = codes.firstOrNull { it == MqttException.REASON_CODE_FAILED_AUTHENTICATION.toInt() ||
+            it == MqttException.REASON_CODE_NOT_AUTHORIZED.toInt() } ?: codes.firstOrNull()
+        return when {
+            code == MqttException.REASON_CODE_FAILED_AUTHENTICATION.toInt() ||
+                code == MqttException.REASON_CODE_NOT_AUTHORIZED.toInt() ->
+                "El broker rechazó el acceso de petmin-app-test-001. Revisa su contraseña MQTT y los permisos del usuario."
+            causes.any { it is UnknownHostException } ->
+                "No se pudo resolver petmin-iot.duckdns.org. Revisa Internet y DNS."
+            causes.any { it is SSLException } ->
+                "No se pudo validar la conexión TLS. Revisa la fecha del teléfono y el certificado del broker."
+            causes.any { it is SocketTimeoutException } || code == MqttException.REASON_CODE_CLIENT_TIMEOUT.toInt() ->
+                "El broker no respondió a tiempo. Revisa la red y el acceso al puerto 8883."
+            causes.any { it is ConnectException } || code == MqttException.REASON_CODE_BROKER_UNAVAILABLE.toInt() ->
+                "No se pudo alcanzar el broker por el puerto 8883. Revisa el servidor y la red."
+            else -> "No se pudo conectar al broker MQTT" + (code?.let { " (código $it)" } ?: "") + "."
+        }
+    }
+
+    fun subscriptionError(topics: List<String>, grantedQos: IntArray?): String? {
+        if (grantedQos == null || grantedQos.size != topics.size)
+            return "El broker no confirmó todas las suscripciones. Desconecta y vuelve a conectar MQTT."
+        val rejected = topics.filterIndexed { index, _ -> grantedQos[index] !in 0..2 }
+        return rejected.takeIf { it.isNotEmpty() }?.let {
+            "El broker rechazó la suscripción a ${it.joinToString()}. Revisa sus permisos ACL."
+        }
+    }
+}
