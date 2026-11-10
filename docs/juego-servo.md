@@ -4,7 +4,7 @@ Al llegar el día y hora de una comida activa, PetMin abre el juego de cinco pre
 
 ## Apertura por misión
 
-- El juego fijo permite reintentar respuestas incorrectas. Solo la quinta respuesta correcta y guardada completa la misión y puede solicitar la apertura. El tutor Ollama no accede a este servicio. El juego libre nunca abre el servo.
+- El juego fijo permite reintentar respuestas incorrectas. Solo la quinta respuesta correcta y guardada completa la misión y puede solicitar la apertura. El tutor Ollama no accede a este servicio. El juego libre nunca abre el servo. El botón manual de prueba vive únicamente en Configuración del dispensador y requiere confirmación explícita.
 - Se verifica la rutina actual: activa, fecha local de hoy, hora y cantidad coincidentes con la misión, y que su hora haya llegado. Al llegar una comida activa posterior del mismo día, las anteriores dejan de habilitar aperturas. Comidas simultáneas conservan su identidad independiente.
 - Completar una misión ya terminada, pulsar repetidamente, girar o reabrir no vuelve a enviar la orden. La solicitud se origina únicamente en la transición nueva a COMPLETED, no por observar el historial ni por reconectar MQTT.
 - `MealServoDao.claim` reserva atómicamente `feedingStatus=SERVO_REQUESTED` en el registro existente antes de publicar. Un cierre del proceso conserva la reserva. La orden tiene UUID derivado de la identidad de la comida y usa el protocolo existente con sesión y caducidad. No se reenvían operaciones de resultado desconocido.
@@ -40,3 +40,7 @@ Pendiente: prueba física calendario–cuestionario–apertura, notificaciones c
 ## Revisión posterior
 
 Se corrigieron el bloqueo tras un error de guardado, el consumo prematuro de una notificación y los diagnósticos/subscripciones MQTT. La apertura requiere también que el broker confirme todas las suscripciones. Ver [revisión de integración](revision-integracion.md) para archivos, pruebas y límites de esta revisión.
+
+## Organización de pantallas
+
+Alimentación muestra rutinas y calendario; el engranaje de la cabecera abre Configuración del dispensador con MQTT, datos locales y prueba de apertura. El juego contiene el apartado desplegable Historial y progreso. Ver [organizacion-pantallas.md](organizacion-pantallas.md).

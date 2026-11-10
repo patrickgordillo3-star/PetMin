@@ -39,6 +39,30 @@ class OllamaChatApiTest {
     }
 
     @Test
+    fun requestsJsonFormatForGeneratedQuiz() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            server.enqueue(
+                MockResponse.Builder()
+                    .code(200)
+                    .body("""{"message":{"role":"assistant","content":"ok"}}""")
+                    .build()
+            )
+            val api = OkHttpOllamaChatApi(server.url("/").toString(), "petmin-educador:latest")
+
+            val schema = JSONObject().put("type", "object").put("required", org.json.JSONArray().put("questions"))
+            api.chatJson(listOf(OllamaChatMessage("user", "Genera preguntas")), schema)
+
+            val request = server.takeRequest(1, TimeUnit.SECONDS) ?: error("No se recibió solicitud HTTP")
+            val payload = JSONObject(requireNotNull(request.body).utf8())
+            assertEquals("object", payload.getJSONObject("format").getString("type"))
+            assertEquals("questions", payload.getJSONObject("format").getJSONArray("required").getString(0))
+            assertEquals(0.1, payload.getJSONObject("options").getDouble("temperature"), 0.0)
+            assertEquals(1400, payload.getJSONObject("options").getInt("num_predict"))
+        }
+    }
+
+    @Test
     fun rejectsMessageWithNonAssistantRole() = runBlocking {
         assertInvalidResponse(
             """{"message":{"role":"user","content":"No soy el tutor."}}""",

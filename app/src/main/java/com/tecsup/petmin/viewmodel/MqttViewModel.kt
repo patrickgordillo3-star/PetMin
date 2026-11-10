@@ -12,6 +12,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.first
+import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -19,6 +22,8 @@ import kotlinx.coroutines.launch
 
 data class MqttControlsState(
     val busy: Boolean = false,
+    val testInProgress: Boolean = false,
+    val testNotice: String? = null,
     val notice: String? = null
 )
 
@@ -61,13 +66,49 @@ class MqttViewModel(internal val repository: MqttRepository) : ViewModel() {
         }
     }
 
+    /** Únicamente invocado por la confirmación manual en Configuración. */
+    fun openDispenserForTest(authorizedByAdult: Boolean, mealBusy: Boolean = false) {
+        if (_controls.value.busy) return
+        if (!authorizedByAdult) {
+            _controls.update { it.copy(testNotice = "Confirma la prueba física antes de abrir el dispensador.") }
+            return
+        }
+        if (mealBusy) {
+            _controls.update { it.copy(testNotice = "Espera a que termine la misión o su solicitud de apertura.") }
+            return
+        }
+        if (!state.value.canControl(System.currentTimeMillis())) {
+            _controls.update { it.copy(testNotice = "No se puede probar: se requiere MQTT, ESP32 online y telemetría reciente con servo habilitado.") }
+            return
+        }
+        _controls.update { it.copy(busy = true, testInProgress = true, testNotice = "Enviando prueba al ESP32…") }
+        viewModelScope.launch {
+            val id = UUID.randomUUID().toString()
+            try {
+                repository.command(id, "open")
+                _controls.update { it.copy(testNotice = "Prueba enviada. Esperando confirmación del ESP32…") }
+                val ack = withTimeoutOrNull(10_000) {
+                    repository.acknowledgement.first { it?.id == id && it.action == "open" }
+                }
+                _controls.update { it.copy(testNotice = when {
+                    ack == null -> "Prueba sin confirmación. Resultado desconocido; la orden no se repetirá automáticamente."
+                    ack.applied -> "El ESP32 confirmó la orden de apertura de prueba. El firmware cierra a los 3 segundos; no se midió alimento entregado."
+                    else -> "El ESP32 rechazó la apertura de prueba."
+                }) }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) {
+                _controls.update { it.copy(testNotice = "No se pudo confirmar la prueba. Resultado desconocido; no se repetirá automáticamente.") }
+            } finally { _controls.update { it.copy(busy = false, testInProgress = false) } }
+        }
+    }
+
     fun disconnect() {
         if (_controls.value.busy) return
         _controls.update { it.copy(busy = true) }
         viewModelScope.launch {
             try {
                 repository.disconnect()
-                _controls.update { it.copy(notice = "Conexión cerrada. Se eliminó la credencial MQTT guardada.") }
+                _controls.update { it.copy(testNotice = null, notice = "Conexión cerrada. Se eliminó la credencial MQTT guardada.") }
             }
             catch (_: Exception) {
                 _controls.update { it.copy(notice = "Se cerró MQTT, pero no se pudo borrar la credencial guardada.") }

@@ -76,6 +76,56 @@ class MqttViewModelTest {
         assertFalse(vm.controls.value.busy)
     }
 
+    @Test fun testOpeningRequiresConfirmationLiveTelemetryAndIdleMission() = mqttTest {
+        val repo = FakeRepository()
+        val vm = vm(repo)
+        vm.openDispenserForTest(authorizedByAdult = true)
+        assertEquals(0, repo.commands)
+        repo.live()
+        vm.openDispenserForTest(authorizedByAdult = false)
+        vm.openDispenserForTest(authorizedByAdult = true, mealBusy = true)
+        assertEquals(0, repo.commands)
+        repo.state.value = repo.state.value.copy(lastReceivedAt = System.currentTimeMillis() - 66_000)
+        vm.openDispenserForTest(authorizedByAdult = true)
+        assertEquals(0, repo.commands)
+    }
+
+    @Test fun confirmedTestOpeningUsesDeviceAckAndDoesNotClaimFoodDelivery() = mqttTest {
+        val repo = FakeRepository().apply { live(); reply = true }
+        val vm = vm(repo)
+        vm.openDispenserForTest(authorizedByAdult = true)
+        assertEquals(1, repo.commands)
+        assertFalse(vm.controls.value.testInProgress)
+        assertFalse(vm.controls.value.busy)
+        assertTrue(vm.controls.value.testNotice!!.contains("confirmó"))
+        assertTrue(vm.controls.value.testNotice!!.contains("no se midió alimento"))
+    }
+
+    @Test fun duplicateTapIsIgnoredWhileWaitingAndTestNeverRetriesTimeout() = mqttTest {
+        val repo = FakeRepository().apply { live() }
+        val vm = vm(repo)
+        vm.openDispenserForTest(authorizedByAdult = true)
+        assertTrue(vm.controls.value.testInProgress)
+        vm.openDispenserForTest(authorizedByAdult = true)
+        repo.acknowledgement.value = ServoAcknowledgement("other-id", "open", true)
+        advanceTimeBy(10_001)
+        assertEquals(1, repo.commands)
+        assertFalse(vm.controls.value.testInProgress)
+        assertTrue(vm.controls.value.testNotice!!.contains("sin confirmación"))
+    }
+
+    @Test fun testOpeningReportsRejectedAckAndPublishFailure() = mqttTest {
+        val repo = FakeRepository().apply { live(); reply = false }
+        val vm = vm(repo)
+        vm.openDispenserForTest(authorizedByAdult = true)
+        assertTrue(vm.controls.value.testNotice!!.contains("rechazó"))
+        repo.fail = true
+        vm.openDispenserForTest(authorizedByAdult = true)
+        assertEquals(2, repo.commands)
+        assertFalse(vm.controls.value.busy)
+        assertTrue(vm.controls.value.testNotice!!.contains("Resultado desconocido"))
+    }
+
     private class FakeRepository : MqttRepository {
         override val state = MutableStateFlow(PetMinMqttState())
         override val acknowledgement = MutableStateFlow<ServoAcknowledgement?>(null)

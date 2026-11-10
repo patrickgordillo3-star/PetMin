@@ -18,6 +18,10 @@ data class OllamaChatMessage(val role: String, val content: String)
 
 interface OllamaChatApi {
     suspend fun chat(messages: List<OllamaChatMessage>): String
+
+    suspend fun chatJson(messages: List<OllamaChatMessage>): String = chat(messages)
+
+    suspend fun chatJson(messages: List<OllamaChatMessage>, schema: JSONObject): String = chatJson(messages)
 }
 
 class OllamaChatException(
@@ -32,23 +36,32 @@ class OkHttpOllamaChatApi(
         .connectTimeout(5, TimeUnit.SECONDS)
         .readTimeout(120, TimeUnit.SECONDS)
         .callTimeout(120, TimeUnit.SECONDS)
-        .build()
+        .build(),
+    private val baseUrlProvider: (() -> String)? = null
 ) : OllamaChatApi {
-    override suspend fun chat(messages: List<OllamaChatMessage>): String = withContext(Dispatchers.IO) {
-        val endpoint = (baseUrl.trim().trimEnd('/') + "/api/chat").toHttpUrlOrNull()
+    override suspend fun chat(messages: List<OllamaChatMessage>): String = request(messages)
+
+    override suspend fun chatJson(messages: List<OllamaChatMessage>): String = request(messages, jsonFormat = "json")
+
+    override suspend fun chatJson(messages: List<OllamaChatMessage>, schema: JSONObject): String = request(messages, jsonFormat = schema)
+
+    private suspend fun request(messages: List<OllamaChatMessage>, jsonFormat: Any? = null): String = withContext(Dispatchers.IO) {
+        val configuredBaseUrl = baseUrlProvider?.invoke() ?: baseUrl
+        val endpoint = (configuredBaseUrl.trim().trimEnd('/') + "/api/chat").toHttpUrlOrNull()
             ?: throw OllamaChatException("La dirección de Ollama no es válida.")
-        val requestBody = JSONObject()
+        val payload = JSONObject()
             .put("model", model)
             .put("stream", false)
             .put("options", JSONObject()
-                .put("temperature", 0.4)
-                .put("num_predict", 160))
+                .put("temperature", if (jsonFormat != null) 0.1 else 0.4)
+                .put("num_predict", if (jsonFormat != null) 1400 else 160))
             .put("messages", JSONArray().apply {
                 messages.forEach { message ->
                     put(JSONObject().put("role", message.role).put("content", message.content))
                 }
             })
-            .toString()
+        if (jsonFormat != null) payload.put("format", jsonFormat)
+        val requestBody = payload.toString()
             .toRequestBody("application/json; charset=utf-8".toMediaType())
         val request = Request.Builder().url(endpoint).post(requestBody).build()
 
@@ -91,7 +104,7 @@ class OkHttpOllamaChatApi(
             )
         } catch (exception: IOException) {
             throw OllamaChatException(
-                "No se pudo conectar con Ollama. Comprueba que esté abierto en el equipo anfitrión.",
+                "No se pudo conectar con Ollama. Verifica que ambos equipos estén en la misma Wi-Fi, configura la IP de la computadora con el engranaje del chat y permite conexiones de red local en Ollama.",
                 exception
             )
         }

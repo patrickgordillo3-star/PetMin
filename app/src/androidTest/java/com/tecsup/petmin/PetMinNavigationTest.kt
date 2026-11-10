@@ -5,10 +5,13 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
 import org.junit.Rule
 import org.junit.Test
+import org.junit.Assert.assertTrue
 
 class PetMinNavigationTest {
     @get:Rule
@@ -23,14 +26,47 @@ class PetMinNavigationTest {
         composeRule.onNodeWithText("Hoy").assertIsDisplayed()
 
         composeRule.onNodeWithText("Aprender").performClick()
-        composeRule.onNodeWithText("Pregunta a PetMin").assertIsDisplayed()
-        composeRule.onNodeWithText("Aún no hay una conversación. Escribe una pregunta para empezar.").assertIsDisplayed()
+        composeRule.onNodeWithText("Chat educativo").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithText("Hablar con la golden").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("Pregunta a PetMin").fetchSemanticsNodes().isEmpty())
+        composeRule.onNodeWithText("Escribe aquí…").assertIsDisplayed()
 
+        composeRule.onNodeWithTag("chatHomeButton").performClick()
         composeRule.onNodeWithText("Perfil").performClick()
         composeRule.onNodeWithText("Tu mascota").assertIsDisplayed()
 
         composeRule.onNodeWithText("Inicio").performClick()
         composeRule.onNodeWithText("Hola, familia").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Rostro golden retriever PetMin").assertIsDisplayed()
+        composeRule.onNodeWithText("Misiones para hacer juntos").assertIsDisplayed()
+        composeRule.onNodeWithText("Agua limpia").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithText("Un hogar lleno de cuidados").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("El dispensador").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun chatCanSaveALanOllamaAddress() {
+        composeRule.onNodeWithText("Aprender").performClick()
+        composeRule.onNodeWithContentDescription("Configurar Ollama").performClick()
+        composeRule.onNodeWithTag("ollamaServerUrl")
+            .performTextReplacement("http://192.168.1.23:11434")
+        composeRule.onNodeWithText("Guardar").performClick()
+
+        composeRule.onNodeWithContentDescription("Configurar Ollama").performClick()
+        composeRule.onNodeWithTag("ollamaServerUrl").assertIsDisplayed()
+        composeRule.onNodeWithText("Cancelar").performClick()
+    }
+
+    @Test
+    fun chatOffersAnimatedGoldenRetrieverAndClassicChatModes() {
+        composeRule.onNodeWithText("Aprender").performClick()
+        composeRule.onNodeWithText("Tutor educativo").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithText("golden").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("PetMin").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("Tú").fetchSemanticsNodes().isEmpty())
+        composeRule.onNodeWithTag("chatCharacterMode").performClick()
+        assertTrue(composeRule.onAllNodesWithText("Tutor educativo").fetchSemanticsNodes().isEmpty())
+        composeRule.onNodeWithText("Ver personaje").assertIsDisplayed()
     }
 
     @Test
@@ -56,15 +92,29 @@ class PetMinNavigationTest {
     }
 
     @Test
-    fun feedingOpensDispenserConfigurationWithoutClaimingHardwareConnection() {
+    fun feedingOnlyShowsRoutinesAndCalendarAndLearnOffersAiQuiz() {
         composeRule.onAllNodesWithText("Alimentación").get(0).performClick()
-        composeRule.onNodeWithText("Configurar dispensador").performScrollTo().performClick()
-        composeRule.onNodeWithText("No configurado").assertIsDisplayed()
+        composeRule.onNodeWithText("Rutinas con cariño").assertIsDisplayed()
+        composeRule.onNodeWithText("Calendario de comidas").performScrollTo().assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithText("Estado MQTT del ESP32").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("Mi dispensador").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("Historial de alimentación").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("Progreso de misiones").fetchSemanticsNodes().isEmpty())
+        composeRule.onNodeWithText("Aprender").performClick()
+        composeRule.onNodeWithText("Reto IA").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithText("Jugar").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("Misiones para hacer juntos").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("Inicio").fetchSemanticsNodes().isEmpty())
+        composeRule.onNodeWithTag("chatHomeButton").performClick()
+        composeRule.onNodeWithText("Inicio").assertIsDisplayed()
+    }
 
-        composeRule.onNodeWithText("Buscar dispositivos").performScrollTo().performClick()
-        composeRule.onNodeWithText("Error").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText(
-            "La comunicación con el ESP32 aún no está disponible: falta definir el firmware, el protocolo y la autenticación."
-        ).performScrollTo().assertIsDisplayed()
+    @Test
+    fun settingsOpenDispenserConfigurationWithoutClaimingHardwareConnection() {
+        composeRule.onNodeWithTag("dispenserSettings").performClick()
+        composeRule.onNodeWithText("Estado MQTT del ESP32").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("testDispenserOpen").performScrollTo().assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithText("Datos locales del dispensador").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("Conexión local (preparación)").fetchSemanticsNodes().isEmpty())
     }
 }

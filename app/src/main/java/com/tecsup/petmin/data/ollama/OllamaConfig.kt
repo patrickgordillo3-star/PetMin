@@ -1,8 +1,41 @@
 package com.tecsup.petmin.data.ollama
 
+import android.content.Context
 import com.tecsup.petmin.BuildConfig
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 object OllamaConfig {
     val baseUrl: String = BuildConfig.OLLAMA_BASE_URL
     val model: String = BuildConfig.OLLAMA_MODEL
+
+    private const val PREFERENCES = "petmin_ollama"
+    private const val BASE_URL_KEY = "base_url"
+
+    fun baseUrl(context: Context): String =
+        context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+            .getString(BASE_URL_KEY, baseUrl)
+            ?: baseUrl
+
+    fun saveBaseUrl(context: Context, value: String) {
+        val normalized = normalizeBaseUrl(value)
+        context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+            .edit()
+            .putString(BASE_URL_KEY, normalized)
+            .apply()
+    }
+
+    fun normalizeBaseUrl(value: String): String {
+        val normalized = value.trim().trimEnd('/')
+        val parsed = normalized.toHttpUrlOrNull()
+        require(
+            parsed != null &&
+                parsed.scheme in setOf("http", "https") &&
+                parsed.encodedPath == "/" &&
+                parsed.query == null &&
+                parsed.fragment == null &&
+                parsed.username.isEmpty() &&
+                parsed.password.isEmpty()
+        ) { "Escribe una URL válida, por ejemplo http://192.168.1.20:11434." }
+        return normalized
+    }
 }

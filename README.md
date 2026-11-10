@@ -7,16 +7,16 @@ PetMin es una aplicación Android educativa para promover el cuidado responsable
 - **Perfil de mascota:** permite guardar, editar y eliminar nombre, especie y edad opcional en el dispositivo.
 - **Horarios de alimentación:** el flujo «Plan de alimentación» permite preparar 2, 3 o una cantidad personalizada de comidas en una sola operación, añadir comidas a un plan existente y editar o quitar rutinas. Cada rutina conserva hora, gramos, recurrencia y su cuestionario a la hora de la comida. Los gramos los define la familia; la aplicación no calcula una ración veterinaria.
 - **Avisos educativos:** Android programa una alarma local inexacta para abrir la misión asociada a la próxima comida. Con la app visible, el cuestionario se abre al llegar la hora; en segundo plano se accede tocando la notificación. Android puede retrasar alarmas inexactas.
-- **Misiones y progreso:** el cuestionario de cinco preguntas puede abrirse desde un aviso de comida. El avance queda asociado a una ocurrencia y se guarda en Room; una misión completada suma 10 puntos una sola vez. El perfil muestra puntos y misiones completadas.
+- **Misiones y progreso:** las ideas de cuidado en familia aparecen como recordatorio en Inicio. El cuestionario de comidas puede abrirse desde un aviso; el avance queda asociado a una ocurrencia y se guarda en Room. Una misión completada suma 10 puntos una sola vez.
 - **Historial:** la aplicación distingue misiones educativas de entregas físicas. No registra una entrega como real sin una confirmación válida del ESP32.
-- **Aprendizaje:** incluye actividades familiares y un tutor conversacional conectado a Ollama. La respuesta del tutor proviene del servicio configurado; la aplicación muestra carga, errores y opción para reintentar.
+- **Aprendizaje:** incluye un tutor conversacional que responde mediante Ollama y un reto libre que selecciona cinco preguntas aleatorias de un banco local revisado de 50. Las preguntas incluyen tres opciones y explicación; se evitan repeticiones hasta recorrer el banco completo. La selección del reto no depende de la conexión ni del tiempo de generación de Ollama. El chat ofrece un modo de prueba con perrito animado y burbuja, además del modo clásico. Las respuestas se validan y puntúan en la app; las misiones de comidas conservan su cuestionario fijo y su progreso local.
 - **Persistencia local:** Room almacena perfil, rutinas, configuración no sensible del dispensador y ocurrencias/misiones mediante DAOs y repositorios, con ViewModels y StateFlow.
 
 La aplicación está construida con Kotlin, Jetpack Compose y Material 3. La arquitectura existente organiza la presentación con MVVM y el acceso a datos y servicios mediante repositorios.
 
 ## Ollama
 
-El tutor usa el modelo `petmin-educador:latest` a través de Ollama. En el emulador Android, la URL predeterminada `http://10.0.2.2:11434` apunta al equipo anfitrión. Ollama debe estar ejecutándose allí y el modelo debe estar disponible localmente.
+El tutor usa el modelo `petmin-educador:latest` a través de Ollama. En el emulador Android, la URL predeterminada `http://10.0.2.2:11434` apunta al equipo anfitrión. En un teléfono físico, configura desde el engranaje del chat la dirección IPv4 local de la computadora con Ollama; ambos equipos deben estar en la misma Wi-Fi y Ollama debe aceptar conexiones LAN. Consulta [`ai/ollama/README.md`](ai/ollama/README.md) para configurar Windows y el firewall.
 
 Consulta [`ai/ollama/README.md`](ai/ollama/README.md) para los pasos de configuración y las propiedades locales opcionales. No agregues configuraciones locales ni credenciales al repositorio.
 
@@ -26,7 +26,7 @@ Consulta [`ai/ollama/README.md`](ai/ollama/README.md) para los pasos de configur
 - JDK 17 para ejecutar Gradle 9.5.0.
 - Android SDK Platform 37, que es el `compileSdk` del módulo.
 - Un emulador o dispositivo Android compatible; el módulo declara `minSdk 24`.
-- Para probar el tutor en el emulador, Ollama activo en el equipo anfitrión con el modelo indicado.
+- Para probar el tutor en el emulador o teléfono, Ollama activo con el modelo indicado; en teléfono también se requiere dirección LAN y acceso permitido en la red privada.
 
 Las versiones de Android Gradle Plugin, Kotlin, Compose y Room están declaradas en `gradle/libs.versions.toml`; Gradle Wrapper fija Gradle 9.5.0.
 
@@ -60,16 +60,16 @@ Estos son comandos disponibles; no implican que las pruebas se hayan ejecutado n
 
 ### Mi dispensador: preparación de integración
 
-Alimentación incluye la pantalla **Configurar dispensador** y una arquitectura MVVM/StateFlow con repositorio, persistencia Room versionada y una interfaz `Esp32Transport` independiente de la pantalla. La interfaz representa los estados No configurado, Buscando, Conectando, Conectado, Desconectado y Error. La configuración local guarda únicamente un nombre y una dirección; no solicita ni almacena contraseñas Wi-Fi.
+El engranaje de la cabecera abre **Configuración del dispensador**, con MQTT, **Mi dispensador** y una prueba de apertura. Alimentación conserva las rutinas y el calendario. El juego incluye el apartado **Historial y progreso**. La configuración conserva una arquitectura MVVM/StateFlow con repositorio, persistencia Room versionada y una interfaz `Esp32Transport` independiente de la pantalla. La interfaz representa los estados No configurado, Buscando, Conectando, Conectado, Desconectado y Error. La configuración local guarda únicamente un nombre y una dirección; no solicita ni almacena contraseñas Wi-Fi.
 
-El formulario de configuración Room y su `Esp32Transport` siguen preparatorios. La tarjeta **Estado MQTT del ESP32** usa un repositorio MQTT separado y un ViewModel; permite conectar mediante TLS y consultar la telemetría. Se retiraron los controles manuales: solo completar las cinco preguntas de una comida vigente puede solicitar una apertura. Ollama no acciona el dispositivo.
+El formulario de configuración Room y su `Esp32Transport` siguen preparatorios. En Configuración, la tarjeta **Estado MQTT del ESP32** usa un repositorio MQTT separado y un ViewModel; permite conectar mediante TLS y consultar la telemetría. El flujo de comidas requiere completar las cinco preguntas de una comida vigente. Configuración también permite una apertura manual únicamente de prueba, con confirmación explícita, telemetría reciente y respuesta del ESP32. Ollama no acciona el dispositivo.
 
 - La sesión sobrevive a navegación y recreación de Activity. Paho reconecta tras una pérdida de red. La contraseña se conserva cifrada con Android Keystore en `noBackupFilesDir` para restablecer la conexión al abrir la app; **Desconectar** la borra. No se promete conexión permanente si Android detiene el proceso.
 - Broker conectado y disponibilidad del ESP32 son estados distintos. La apertura requiere `online`, telemetría no retenida de los últimos 65 segundos, sesión del dispositivo y `servoEnabled=true`.
 - **Cuestionario de comida:** al guardar la quinta respuesta correcta, `LearnViewModel` solicita la apertura a `MealServoRepository`. Un cuestionario libre o una misión ya completada no envían órdenes. La rutina debe seguir activa, sin cambios de hora/cantidad, en la fecha local actual y no haber sido reemplazada por una comida posterior. Una orden enviada no es una orden confirmada. El ACK solo confirma que el firmware aplicó el objetivo al PWM; no prueba movimiento físico ni alimento entregado. Tras un error/timeout no se reenvía la orden automáticamente.
 - El sketch local `sketch_sep26a` incorpora GPIO 18, apertura 90°, cierre 0° y límite de 3000 ms, tomados del código provisional aportado por el usuario. El firmware cierra con temporizador sin `delay(3000)` y también al detectar pérdida de Wi-Fi/MQTT. Estos parámetros viven en `servo_config.h`. Se debe verificar la mecánica y cargar el firmware en la placa antes de probarlo desde la app.
 
-Consulta [el protocolo MQTT](docs/esp32-mqtt.md) y [la integración calendario → juego → servo](docs/juego-servo.md). El broker debe permitir al usuario Android publicar en `/command` y leer `/availability`, `/state`, `/ack`; al dispositivo, leer `/command` y publicar en los otros tres. No se modifican ACL del broker desde este proyecto.
+Consulta [el protocolo MQTT](docs/esp32-mqtt.md) y [la integración calendario → juego → servo](docs/juego-servo.md). La organización actual se describe en [pantallas del dispensador y del juego](docs/organizacion-pantallas.md). El broker debe permitir al usuario Android publicar en `/command` y leer `/availability`, `/state`, `/ack`; al dispositivo, leer `/command` y publicar en los otros tres. No se modifican ACL del broker desde este proyecto.
 
 ### Rutinas gamificadas — estado actual de las fases A–D
 
