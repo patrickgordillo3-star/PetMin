@@ -150,6 +150,7 @@ class MealServoRepositoryTest {
         val scheduleDao = object : FeedingScheduleDao {
             override fun observeSchedules() = flowOf(listOf(schedule))
             override suspend fun getById(scheduleId: Long) = schedule.takeIf { it.id == scheduleId }
+            override suspend fun getAllSchedules() = listOf(schedule)
             override suspend fun upsert(schedule: FeedingScheduleEntity) = schedule.id
             override suspend fun deleteByIds(scheduleIds: List<Long>) = Unit
             override suspend fun delete(schedule: FeedingScheduleEntity) = Unit

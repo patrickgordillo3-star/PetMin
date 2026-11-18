@@ -86,8 +86,10 @@ class LearnViewModel(
         if (_uiState.value.servoInProgress || _uiState.value.missionSaving || _uiState.value.isGeneratingQuiz) return
         if (scheduledAtEpochMillis > System.currentTimeMillis()) return
         val occurrenceId = FeedingOccurrenceEntity.idFor(scheduleId, scheduledAtEpochMillis)
-        _uiState.value = _uiState.value.copy(missionSaving = true)
+        _uiState.value = _uiState.value.copy(missionSaving = true, isGeneratingQuiz = true, quizGenerationError = null)
         viewModelScope.launch {
+            var missionCreated = false
+            var createdMission: FeedingOccurrenceEntity? = null
             try {
                 val mission = missions.startMission(FeedingOccurrenceEntity(
                     occurrenceId = occurrenceId,
@@ -95,10 +97,16 @@ class LearnViewModel(
                     scheduledAtEpochMillis = scheduledAtEpochMillis,
                     amountGrams = amountGrams
                 ))
+                missionCreated = true
+                createdMission = mission
+                val questions = repository.generateCareQuiz()
+                if (questions.size != careQuizQuestions.size) {
+                    throw OllamaChatException("No se pudieron preparar cinco preguntas válidas para este reto.")
+                }
                 _uiState.value = _uiState.value.copy(
                     mission = mission,
-                    quizQuestions = careQuizQuestions,
-                    quizPrepared = false,
+                    quizQuestions = questions.map { CareQuizQuestion(it.topic, it.prompt, it.options, it.correctAnswer, it.explanation) },
+                    quizPrepared = true,
                     isGeneratingQuiz = false,
                     quizGenerationError = null,
                     servoNotice = null,
@@ -110,8 +118,28 @@ class LearnViewModel(
                     missionSaveError = null
                 )
             } catch (e: CancellationException) { throw e }
+            catch (e: OllamaChatException) {
+                _uiState.value = _uiState.value.copy(
+                    mission = createdMission ?: _uiState.value.mission,
+                    isGeneratingQuiz = false,
+                    quizGenerationError = e.userMessage,
+                    missionSaveError = null
+                )
+            }
             catch (_: Exception) {
-                _uiState.value = _uiState.value.copy(missionSaveError = "No se pudo guardar el progreso de esta misión.")
+                if (missionCreated) {
+                    _uiState.value = _uiState.value.copy(
+                        mission = createdMission,
+                        isGeneratingQuiz = false,
+                        quizGenerationError = "No se pudo preparar este reto. Inténtalo otra vez.",
+                        missionSaveError = null
+                    )
+                } else {
+                    _uiState.value = _uiState.value.copy(
+                        isGeneratingQuiz = false,
+                        missionSaveError = "No se pudo guardar el progreso de esta misión."
+                    )
+                }
             } finally { _uiState.value = _uiState.value.copy(missionSaving = false) }
         }
     }
@@ -247,6 +275,41 @@ class LearnViewModel(
                     isGeneratingQuiz = false,
                     quizGenerationError = "No se pudo preparar el reto. Inténtalo de nuevo."
                 )
+            }
+        }
+    }
+
+    fun retryQuizPreparation() {
+        val mission = _uiState.value.mission
+        if (mission == null) {
+            startRandomQuiz()
+            return
+        }
+        val current = _uiState.value
+        if (current.isGeneratingQuiz || current.servoInProgress || current.missionSaving) return
+        _uiState.value = current.copy(isGeneratingQuiz = true, quizGenerationError = null, quizQuestions = emptyList())
+        viewModelScope.launch {
+            try {
+                val questions = repository.generateCareQuiz()
+                if (questions.size != careQuizQuestions.size) throw OllamaChatException("No se pudieron preparar cinco preguntas válidas para este reto.")
+                val latest = _uiState.value
+                if (latest.mission?.occurrenceId == mission.occurrenceId) {
+                    _uiState.value = latest.copy(
+                        quizQuestions = questions.map { CareQuizQuestion(it.topic, it.prompt, it.options, it.correctAnswer, it.explanation) },
+                        quizQuestionIndex = if (mission.missionStatus == "COMPLETED") questions.lastIndex else mission.correctAnswers.coerceIn(0, questions.lastIndex),
+                        quizPrepared = true,
+                        quizAnswered = mission.missionStatus == "COMPLETED",
+                        quizCorrect = if (mission.missionStatus == "COMPLETED") true else null,
+                        quizGenerationError = null,
+                        isGeneratingQuiz = false
+                    )
+                }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (exception: OllamaChatException) {
+                _uiState.value = _uiState.value.copy(isGeneratingQuiz = false, quizGenerationError = exception.userMessage)
+            } catch (_: Exception) {
+                _uiState.value = _uiState.value.copy(isGeneratingQuiz = false, quizGenerationError = "No se pudo preparar este reto. Inténtalo otra vez.")
             }
         }
     }

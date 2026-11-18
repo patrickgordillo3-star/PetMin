@@ -128,6 +128,7 @@ class PetProfileViewModelTest {
         private val schedules = MutableStateFlow<List<FeedingScheduleEntity>>(emptyList())
         override fun observeSchedules(): Flow<List<FeedingScheduleEntity>> = schedules
         override suspend fun getById(scheduleId: Long): FeedingScheduleEntity? = schedules.value.firstOrNull { it.id == scheduleId }
+        override suspend fun getAllSchedules(): List<FeedingScheduleEntity> = schedules.value
         override suspend fun upsert(schedule: FeedingScheduleEntity) = schedule.id.takeIf { it != 0L } ?: 1L
         override suspend fun deleteByIds(scheduleIds: List<Long>) = Unit
         override suspend fun delete(schedule: FeedingScheduleEntity) = Unit

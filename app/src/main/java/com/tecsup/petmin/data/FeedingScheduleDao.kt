@@ -16,6 +16,9 @@ interface FeedingScheduleDao {
     @Query("SELECT * FROM feeding_schedules WHERE id = :scheduleId LIMIT 1")
     suspend fun getById(scheduleId: Long): FeedingScheduleEntity?
 
+    @Query("SELECT * FROM feeding_schedules")
+    suspend fun getAllSchedules(): List<FeedingScheduleEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(schedule: FeedingScheduleEntity): Long
 

@@ -10,6 +10,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import org.junit.Rule
+import org.junit.Before
 import org.junit.Test
 import org.junit.Assert.assertTrue
 
@@ -17,12 +18,19 @@ class PetMinNavigationTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<MainActivity>()
 
+    @Before
+    fun waitForWelcomeToFinish() {
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText("¡Hola!").fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
     @Test
     fun bottomNavigationOpensAllFourScreens() {
-        composeRule.onNodeWithText("Hola, familia").assertIsDisplayed()
+        composeRule.onNodeWithText("¡Hola!").assertIsDisplayed()
 
         // Select the bottom navigation item while the home screen is still visible.
-        composeRule.onAllNodesWithText("Alimentación").get(0).performClick()
+        composeRule.onAllNodesWithText("Comidas").get(0).performClick()
         composeRule.onNodeWithText("Hoy").assertIsDisplayed()
 
         composeRule.onNodeWithText("Aprender").performClick()
@@ -32,14 +40,14 @@ class PetMinNavigationTest {
         composeRule.onNodeWithText("Escribe aquí…").assertIsDisplayed()
 
         composeRule.onNodeWithTag("chatHomeButton").performClick()
-        composeRule.onNodeWithText("Perfil").performClick()
+        composeRule.onNodeWithText("Mascota").performClick()
         composeRule.onNodeWithText("Tu mascota").assertIsDisplayed()
 
         composeRule.onNodeWithText("Inicio").performClick()
-        composeRule.onNodeWithText("Hola, familia").assertIsDisplayed()
+        composeRule.onNodeWithText("¡Hola!").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Rostro golden retriever PetMin").assertIsDisplayed()
-        composeRule.onNodeWithText("Misiones para hacer juntos").assertIsDisplayed()
-        composeRule.onNodeWithText("Agua limpia").assertIsDisplayed()
+        composeRule.onNodeWithText("Misiones en familia").assertIsDisplayed()
+        composeRule.onNodeWithText("Agua fresca").assertIsDisplayed()
         assertTrue(composeRule.onAllNodesWithText("Un hogar lleno de cuidados").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithText("El dispensador").fetchSemanticsNodes().isEmpty())
     }
@@ -71,7 +79,7 @@ class PetMinNavigationTest {
 
     @Test
     fun feedingCalendarOpensSimpleMealPlanFlow() {
-        composeRule.onAllNodesWithText("Alimentación").get(0).performClick()
+        composeRule.onAllNodesWithText("Comidas").get(0).performClick()
         composeRule.onNodeWithTag("newFeedingFab").performScrollTo().performClick()
         composeRule.onNodeWithText("Plan de alimentación").assertIsDisplayed()
         val chooseCountIsVisible = composeRule.onAllNodesWithText("¿Cuántas comidas quieres programar al día?")
@@ -93,7 +101,7 @@ class PetMinNavigationTest {
 
     @Test
     fun feedingOnlyShowsRoutinesAndCalendarAndLearnOffersAiQuiz() {
-        composeRule.onAllNodesWithText("Alimentación").get(0).performClick()
+        composeRule.onAllNodesWithText("Comidas").get(0).performClick()
         composeRule.onNodeWithText("Rutinas con cariño").assertIsDisplayed()
         composeRule.onNodeWithText("Calendario de comidas").performScrollTo().assertIsDisplayed()
         assertTrue(composeRule.onAllNodesWithText("Estado MQTT del ESP32").fetchSemanticsNodes().isEmpty())
@@ -101,9 +109,9 @@ class PetMinNavigationTest {
         assertTrue(composeRule.onAllNodesWithText("Historial de alimentación").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithText("Progreso de misiones").fetchSemanticsNodes().isEmpty())
         composeRule.onNodeWithText("Aprender").performClick()
-        composeRule.onNodeWithText("Reto IA").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithText("Reto IA").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithText("Jugar").fetchSemanticsNodes().isEmpty())
-        assertTrue(composeRule.onAllNodesWithText("Misiones para hacer juntos").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("Misiones en familia").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithText("Inicio").fetchSemanticsNodes().isEmpty())
         composeRule.onNodeWithTag("chatHomeButton").performClick()
         composeRule.onNodeWithText("Inicio").assertIsDisplayed()

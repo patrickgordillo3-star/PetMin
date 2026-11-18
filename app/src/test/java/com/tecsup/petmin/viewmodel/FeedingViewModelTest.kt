@@ -323,6 +323,7 @@ class FeedingViewModelTest {
         val schedules = MutableStateFlow<List<FeedingScheduleEntity>>(emptyList())
         override fun observeSchedules(): Flow<List<FeedingScheduleEntity>> = schedules
         override suspend fun getById(scheduleId: Long): FeedingScheduleEntity? = schedules.value.firstOrNull { it.id == scheduleId }
+        override suspend fun getAllSchedules(): List<FeedingScheduleEntity> = schedules.value
         override suspend fun upsert(schedule: FeedingScheduleEntity): Long {
             val id = schedule.id.takeIf { it != 0L } ?: (schedules.value.maxOfOrNull { it.id } ?: 0L) + 1L
             schedules.value = schedules.value.filterNot { it.id == id } + schedule.copy(id = id)

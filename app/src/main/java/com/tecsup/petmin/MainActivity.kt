@@ -110,8 +110,6 @@ import android.os.Build
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.combine
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tecsup.petmin.data.FeedingScheduleEntity
@@ -122,6 +120,7 @@ import com.tecsup.petmin.data.DayOfWeekMask
 import com.tecsup.petmin.data.FeedingReminderPlanner
 import com.tecsup.petmin.data.FeedingCalendarPlanner
 import com.tecsup.petmin.data.ScheduledMeal
+import com.tecsup.petmin.widget.PetMinHomeWidgetProvider
 import com.tecsup.petmin.data.PlannedFeedingReminder
 import com.tecsup.petmin.data.PetMinReminderScheduler
 import com.tecsup.petmin.data.ollama.DefaultOllamaChatRepository
@@ -146,6 +145,7 @@ import com.tecsup.petmin.ui.theme.PetMint
 import com.tecsup.petmin.ui.theme.PetPeach
 import com.tecsup.petmin.ui.theme.PetLemon
 import com.tecsup.petmin.ui.theme.PetLilac
+import com.tecsup.petmin.ui.theme.PetCoral
 import com.tecsup.petmin.viewmodel.FeedingUiState
 import com.tecsup.petmin.viewmodel.FeedingPlanMode
 import com.tecsup.petmin.viewmodel.FeedingPlanMealDraft
@@ -160,6 +160,7 @@ import com.tecsup.petmin.ui.components.DogMood
 import com.tecsup.petmin.ui.components.PetDog
 import com.tecsup.petmin.ui.components.MqttMonitorPanel
 import com.tecsup.petmin.ui.components.DispenserTestPanel
+import com.tecsup.petmin.ui.components.PetMinWelcome
 
 class MainActivity : ComponentActivity() {
     private val missionLaunch = mutableStateOf<MealMissionLaunch?>(null)
@@ -168,7 +169,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         missionLaunch.value = intent.toMealMissionLaunch()
         enableEdgeToEdge()
-        setContent { PetMinTheme { PetMinApp(missionLaunch.value) { missionLaunch.value = null } } }
+        setContent {
+            PetMinTheme {
+                PetMinWelcome(skip = missionLaunch.value != null) {
+                    PetMinApp(missionLaunch.value) { missionLaunch.value = null }
+                }
+            }
+        }
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
@@ -190,9 +197,9 @@ private fun android.content.Intent.toMealMissionLaunch(): MealMissionLaunch? {
 
 private enum class PetTab(val title: String, val icon: ImageVector) {
     Home("Inicio", Icons.Filled.Home),
-    Feeding("Alimentación", Icons.Filled.Restaurant),
+    Feeding("Comidas", Icons.Filled.Restaurant),
     Learn("Aprender", Icons.Filled.School),
-    Profile("Perfil", Icons.Filled.Person)
+    Profile("Mascota", Icons.Filled.Person)
 }
 
 @Composable
@@ -200,6 +207,7 @@ private fun PetMinApp(missionLaunch: MealMissionLaunch? = null, onMissionConsume
     var selected by rememberSaveable { mutableStateOf(PetTab.Home) }
     var showDispenserConfig by rememberSaveable { mutableStateOf(false) }
     var isLearningGameOpen by rememberSaveable { mutableStateOf(false) }
+    var dueChallengeMeal by remember { mutableStateOf<ScheduledMeal?>(null) }
     BackHandler(enabled = showDispenserConfig) { showDispenserConfig = false }
     BackHandler(enabled = selected == PetTab.Learn && !isLearningGameOpen && !showDispenserConfig) { selected = PetTab.Home }
     val context = LocalContext.current.applicationContext
@@ -239,30 +247,18 @@ private fun PetMinApp(missionLaunch: MealMissionLaunch? = null, onMissionConsume
     val profileState by profileViewModel.uiState.collectAsStateWithLifecycle()
     val feedingState by feedingViewModel.uiState.collectAsStateWithLifecycle()
     val learnState by learnViewModel.uiState.collectAsStateWithLifecycle()
-    LaunchedEffect(selected) {
-        if (selected == PetTab.Learn) learnViewModel.prepareQuiz()
+    LaunchedEffect(feedingState.schedules) {
+        feedingViewModel.rescheduleReminders()
+        PetMinHomeWidgetProvider.requestUpdate(context)
     }
-    LaunchedEffect(feedingState.schedules) { feedingViewModel.rescheduleReminders() }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) feedingViewModel.rescheduleReminders()
         else feedingViewModel.notificationPermissionDenied()
     }
-    var openedMealIds by rememberSaveable { mutableStateOf(listOf<String>()) }
     LaunchedEffect(missionLaunch) {
         missionLaunch?.let {
-            if (it.scheduledAtEpochMillis > System.currentTimeMillis()) {
-                onMissionConsumed()
-                return@let
-            }
-            // No consumir la notificación si otra misión todavía está guardando/enviando.
-            combine(learnViewModel.uiState, mqttMonitor.controls) { state, controls ->
-                !state.missionSaving && !state.servoInProgress && !state.isGeneratingQuiz && !controls.testInProgress
-            }.first { it }
-            openedMealIds = (openedMealIds + com.tecsup.petmin.data.FeedingOccurrenceEntity.idFor(it.scheduleId, it.scheduledAtEpochMillis)).takeLast(100)
-            selected = PetTab.Learn
-            showDispenserConfig = false
-            isLearningGameOpen = true
-            learnViewModel.startMission(it.scheduleId, it.scheduledAtEpochMillis, it.amountGrams)
+            // Abrir la notificación deja el reto listo; el niño decide cuándo empezar desde el botón flotante.
+            if (it.scheduledAtEpochMillis <= System.currentTimeMillis()) dueChallengeMeal = feedingViewModel.dueMeal()
             onMissionConsumed()
         }
     }
@@ -270,17 +266,7 @@ private fun PetMinApp(missionLaunch: MealMissionLaunch? = null, onMissionConsume
     LaunchedEffect(feedingViewModel, missionLifecycle) {
         missionLifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
             while (true) {
-                val meal = feedingViewModel.dueMeal()
-                if (meal != null && !learnViewModel.uiState.value.servoInProgress && !learnViewModel.uiState.value.missionSaving && !learnViewModel.uiState.value.isGeneratingQuiz && !mqttMonitor.controls.value.testInProgress) {
-                    val id = com.tecsup.petmin.data.FeedingOccurrenceEntity.idFor(meal.schedule.id, meal.scheduledAtEpochMillis)
-                    if (id !in openedMealIds) {
-                        openedMealIds = (openedMealIds + id).takeLast(100)
-                        selected = PetTab.Learn
-                        showDispenserConfig = false
-                        isLearningGameOpen = true
-                        learnViewModel.startMission(meal.schedule.id, meal.scheduledAtEpochMillis, meal.schedule.amountGrams)
-                    }
-                }
+                dueChallengeMeal = feedingViewModel.dueMeal()
                 kotlinx.coroutines.delay(1_000)
             }
         }
@@ -298,7 +284,26 @@ private fun PetMinApp(missionLaunch: MealMissionLaunch? = null, onMissionConsume
             }
         },
         floatingActionButton = {
-            // El chat usa su propio control de acceso al juego para no tapar el campo de texto.
+            val meal = dueChallengeMeal
+            if (meal != null && !showDispenserConfig && !isLearningGameOpen) {
+                ExtendedFloatingActionButton(
+                    onClick = {
+                        val occurrenceId = com.tecsup.petmin.data.FeedingOccurrenceEntity.idFor(meal.schedule.id, meal.scheduledAtEpochMillis)
+                        val currentMission = learnViewModel.uiState.value.mission
+                        selected = PetTab.Learn
+                        showDispenserConfig = false
+                        isLearningGameOpen = true
+                        if (currentMission?.occurrenceId != occurrenceId || currentMission.missionStatus == "COMPLETED") {
+                            learnViewModel.startMission(meal.schedule.id, meal.scheduledAtEpochMillis, meal.schedule.amountGrams)
+                        }
+                    },
+                    icon = { Icon(Icons.Filled.SportsEsports, contentDescription = null) },
+                    text = { Text("¡Reto listo!", fontWeight = FontWeight.Bold) },
+                    containerColor = PetCoral,
+                    contentColor = Color.White,
+                    modifier = Modifier.testTag("dueChallengeFab")
+                )
+            }
         },
         bottomBar = {
             if (selected != PetTab.Learn || isLearningGameOpen || showDispenserConfig) {
@@ -308,9 +313,6 @@ private fun PetMinApp(missionLaunch: MealMissionLaunch? = null, onMissionConsume
                             NavigationBarItem(
                                 selected = selected == tab,
                                 onClick = {
-                                    if (isLearningGameOpen && tab != PetTab.Learn) {
-                                        learnViewModel.prepareQuiz(force = true)
-                                    }
                                     selected = tab
                                     showDispenserConfig = false
                                     isLearningGameOpen = false
@@ -350,7 +352,6 @@ private fun PetMinApp(missionLaunch: MealMissionLaunch? = null, onMissionConsume
             isLearningGameOpen = isLearningGameOpen,
             onCloseLearningGame = {
                 isLearningGameOpen = false
-                learnViewModel.prepareQuiz(force = true)
             },
             dispenserViewModel = dispenserViewModel,
             mqttMonitor = mqttMonitor,
@@ -364,9 +365,6 @@ private fun PetMinApp(missionLaunch: MealMissionLaunch? = null, onMissionConsume
                     exception.message ?: "La dirección del servidor no es válida."
                 }
             },
-            onOpenLearningGame = {
-                isLearningGameOpen = true
-            }
         )
     }
 }
@@ -414,10 +412,10 @@ private fun ScreenHeader(
         "Juego educativo" to "Aprendamos a cuidar a nuestras mascotas"
     } else {
         when (tab) {
-            PetTab.Home -> "Hola, familia" to "Cuidar y aprender empieza en casa"
-            PetTab.Feeding -> "Alimentación" to "Rutinas con cariño y calendario de comidas"
-            PetTab.Learn -> "Aprende a cuidar" to "Ideas para el bienestar de tu mascota"
-            PetTab.Profile -> "Tu mascota" to "Información y aprendizaje familiar"
+            PetTab.Home -> "¡Hola!" to "¿Listo para cuidar a tu mascota?"
+            PetTab.Feeding -> "Comidas" to "Mira los próximos horarios"
+            PetTab.Learn -> "Aprender" to "Descubre cómo cuidar mejor"
+            PetTab.Profile -> "Mi mascota" to "Información y cuidados"
         }
     }
 
@@ -498,7 +496,6 @@ private fun ScreenContent(
     mqttMonitor: MqttViewModel,
     ollamaBaseUrl: String,
     onSaveOllamaBaseUrl: (String) -> String?,
-    onOpenLearningGame: () -> Unit
 ) {
     val screenScrollState = rememberScrollState()
     LaunchedEffect(tab, showDispenserConfig, isLearningGameOpen) { screenScrollState.scrollTo(0) }
@@ -509,7 +506,6 @@ private fun ScreenContent(
             baseUrl = ollamaBaseUrl,
             onSaveBaseUrl = onSaveOllamaBaseUrl,
             onGoHome = { onNavigate(PetTab.Home) },
-            onOpenGame = onOpenLearningGame,
             onQuestionChange = learnViewModel::updateQuestion,
             onSendQuestion = learnViewModel::sendQuestion,
             onRetry = learnViewModel::retryLastQuestion
@@ -577,7 +573,7 @@ private fun ScreenContent(
                     onQuizSubmit = { if (!mqttMonitor.controls.value.testInProgress) learnViewModel.submitQuizAnswer() },
                     onQuizRetry = learnViewModel::retryQuizAnswer,
                     onQuizNext = learnViewModel::nextQuizQuestion,
-                    onQuizRestart = learnViewModel::startRandomQuiz,
+                    onQuizRestart = learnViewModel::retryQuizPreparation,
                     onQuizRetrySave = { if (!mqttMonitor.controls.value.testInProgress) learnViewModel.retryMissionSave() }
                 )
             }
@@ -614,15 +610,15 @@ private fun HomeScreen(onNavigate: (PetTab) -> Unit, feedingState: FeedingUiStat
             )
             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("¡Hola, cuidador de mascotas!", style = MaterialTheme.typography.headlineSmall, color = PetText, fontWeight = FontWeight.ExtraBold)
-                    Text("Aprendamos en familia a cuidar a nuestra mascota.", style = MaterialTheme.typography.bodyMedium, color = PetText)
+                    Text("¡Hola, cuidador!", style = MaterialTheme.typography.headlineSmall, color = PetText, fontWeight = FontWeight.ExtraBold)
+                    Text("¿Listo para cuidar a tu mascota?", style = MaterialTheme.typography.bodyLarge, color = PetText)
                     Button(
                         onClick = { onNavigate(PetTab.Learn) },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                         shape = RoundedCornerShape(50),
                         colors = ButtonDefaults.buttonColors(containerColor = PetBlue, contentColor = Color.White)
                     ) {
-                        Text("Ir a aprender", style = MaterialTheme.typography.labelLarge)
+                        Text("Aprender", style = MaterialTheme.typography.labelLarge)
                         Spacer(Modifier.size(6.dp))
                         Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
                     }
@@ -635,38 +631,47 @@ private fun HomeScreen(onNavigate: (PetTab) -> Unit, feedingState: FeedingUiStat
     val nextMeal = feedingState.schedules.filter { it.isActive }.mapNotNull { schedule ->
         runCatching { schedule to FeedingReminderPlanner.next(schedule, now) }.getOrNull()
     }.minByOrNull { it.second.scheduledAtEpochMillis }
-    ContentCard(containerColor = PetMint) {
-        Text("Próxima comida", style = MaterialTheme.typography.titleMedium, color = PetText, fontWeight = FontWeight.Bold)
+    ContentCard(
+        modifier = Modifier.clickable { onNavigate(PetTab.Feeding) }.testTag("homeNextMeal"),
+        containerColor = PetMint
+    ) {
         if (nextMeal == null) {
-            Text("Aún no hay una comida programada.", style = MaterialTheme.typography.bodyMedium, color = PetSecondaryText)
+            Text("Próxima comida", style = MaterialTheme.typography.titleMedium, color = PetText, fontWeight = FontWeight.Bold)
+            Text("Aún sin horario. Pide ayuda a un adulto.", style = MaterialTheme.typography.bodyLarge, color = PetSecondaryText)
         } else {
             val (schedule, occurrence) = nextMeal
-            Text(schedule.name, style = MaterialTheme.typography.titleLarge, color = PetBlue, fontWeight = FontWeight.ExtraBold)
-            Text(
-                "${java.text.SimpleDateFormat("EEEE d 'de' MMMM · HH:mm", java.util.Locale.forLanguageTag("es-PE")).format(java.util.Date(occurrence.scheduledAtEpochMillis))} · ${schedule.amountGrams} g",
-                style = MaterialTheme.typography.bodyLarge,
-                color = PetText
-            )
-            Text("La misión es voluntaria. Pueden completar las preguntas en familia.", style = MaterialTheme.typography.bodySmall, color = PetSecondaryText)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(Icons.Filled.Restaurant, contentDescription = null, tint = PetBlue, modifier = Modifier.size(32.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Próxima comida", style = MaterialTheme.typography.titleMedium, color = PetText, fontWeight = FontWeight.Bold)
+                    Text(schedule.name, style = MaterialTheme.typography.titleLarge, color = PetBlue, fontWeight = FontWeight.ExtraBold)
+                    Text(
+                        java.text.SimpleDateFormat("EEE d MMM · HH:mm", java.util.Locale.forLanguageTag("es-PE")).format(java.util.Date(occurrence.scheduledAtEpochMillis)).replaceFirstChar { it.uppercase() },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = PetText
+                    )
+                }
+                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Ver comidas", tint = PetBlue)
+            }
         }
     }
 
-    SectionHeading("Misiones para hacer juntos")
-    Text("Elijan una idea para cuidar a su mascota en familia.", style = MaterialTheme.typography.bodyMedium, color = PetSecondaryText)
+    SectionHeading("Misiones en familia")
+    Text("Elige una idea para hoy.", style = MaterialTheme.typography.bodyLarge, color = PetSecondaryText)
     HomeMissionList()
 
     SectionHeading("¿Qué hacemos hoy?")
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         QuickLinkCard(
             modifier = Modifier.weight(1f),
-            title = "Ir a alimentación",
+            title = "Comidas",
             illustration = R.drawable.pet_food_bowl,
             color = PetMint,
             onClick = { onNavigate(PetTab.Feeding) }
         )
         QuickLinkCard(
             modifier = Modifier.weight(1f),
-            title = "Ver perfil de mascota",
+            title = "Mi mascota",
             illustration = R.drawable.pet_clipboard,
             color = PetLilac,
             onClick = { onNavigate(PetTab.Profile) }
@@ -677,11 +682,11 @@ private fun HomeScreen(onNavigate: (PetTab) -> Unit, feedingState: FeedingUiStat
 @Composable
 private fun HomeMissionList() {
     ContentCard(containerColor = Color.White) {
-        HomeMissionRow(R.drawable.pet_water_bowl, "Comprueba el agua", "Revisa el recipiente de tu mascota y cambia el agua si hace falta.", PetSky)
+        HomeMissionRow(R.drawable.pet_water_bowl, "Agua fresca", "Revisa su cuenco con una persona adulta.", PetSky)
         Box(Modifier.fillMaxWidth().height(1.dp).background(PetBorder))
-        HomeMissionRow(R.drawable.pet_play_toy, "Un momento de juego", "Dedica un rato a jugar con tu mascota de una forma segura para ella.", PetMint)
+        HomeMissionRow(R.drawable.pet_play_toy, "Jugar juntos", "Elijan un juego seguro para los dos.", PetMint)
         Box(Modifier.fillMaxWidth().height(1.dp).background(PetBorder))
-        HomeMissionRow(R.drawable.pet_clipboard, "Un espacio limpio", "Con ayuda de un adulto, revisa que su lugar de descanso esté limpio y cómodo.", PetLilac)
+        HomeMissionRow(R.drawable.pet_clipboard, "Un rincón limpio", "Revisen juntos que esté limpio y cómodo.", PetLilac)
     }
 }
 
@@ -695,7 +700,8 @@ private fun HomeMissionRow(illustration: Int, title: String, description: String
         Image(
             painterResource(illustration),
             contentDescription = null,
-            modifier = Modifier.size(width = 74.dp, height = 70.dp),
+            modifier = Modifier.size(width = 74.dp, height = 70.dp)
+                .clip(RoundedCornerShape(18.dp)).background(tint).padding(6.dp),
             contentScale = ContentScale.Fit
         )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -1362,7 +1368,6 @@ private fun LearnScreen(
     baseUrl: String,
     onSaveBaseUrl: (String) -> String?,
     onGoHome: () -> Unit,
-    onOpenGame: () -> Unit,
     onQuestionChange: (String) -> Unit,
     onSendQuestion: () -> Unit,
     onRetry: () -> Unit
@@ -1391,7 +1396,6 @@ private fun LearnScreen(
                 Text("Chat educativo", style = MaterialTheme.typography.titleMedium, color = PetText, fontWeight = FontWeight.Bold)
                 Text(if (characterMode) "Pregunta y aprende jugando" else "Cuidados para perros y gatos", style = MaterialTheme.typography.bodySmall, color = PetSecondaryText)
             }
-            TextButton(onClick = onOpenGame) { Text("Reto IA") }
             IconButton(onClick = { serverDraft = baseUrl; configError = null; showSettings = true }) {
                 Icon(Icons.Filled.Settings, contentDescription = "Configurar Ollama", tint = PetBlue)
             }
@@ -1599,7 +1603,7 @@ private fun LearningGameScreen(
                 Text("Preparando cinco preguntas…", style = MaterialTheme.typography.bodyLarge, color = PetText)
             }
         }
-        state.quizGenerationError != null && state.mission == null -> ContentCard(containerColor = PetPeach) {
+        state.quizGenerationError != null -> ContentCard(containerColor = PetPeach) {
             Text(state.quizGenerationError, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
             OutlinedButton(onClick = onQuizRestart, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                 Text("Volver a intentarlo")
@@ -1641,7 +1645,7 @@ private fun LearningGameScreen(
                 state.missionSaveError?.let { FeedbackText(it, isError = true) }
                 if (state.servoInProgress) LinearProgressIndicator(Modifier.fillMaxWidth())
                 state.servoNotice?.let { FeedbackText(it) }
-                Button(onClick = onQuizRestart, enabled = !state.servoInProgress && !state.missionSaving, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(50)) { Text("Crear otro reto") }
+                Button(onClick = onBack, enabled = !state.servoInProgress && !state.missionSaving, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(50)) { Text("Volver a aprender") }
             } else if (quizPassed) {
                 if (state.missionSaveError != null) {
                     FeedbackText(state.missionSaveError, isError = true)

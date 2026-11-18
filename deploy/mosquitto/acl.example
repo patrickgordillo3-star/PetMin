@@ -1,0 +1,13 @@
+# Only allow each PetMin client the topics it needs.
+
+user petmin-device-001
+topic read petmin/v1/devices/esp32-001/command
+topic write petmin/v1/devices/esp32-001/availability
+topic write petmin/v1/devices/esp32-001/state
+topic write petmin/v1/devices/esp32-001/ack
+
+user petmin-app-test-001
+topic write petmin/v1/devices/esp32-001/command
+topic read petmin/v1/devices/esp32-001/availability
+topic read petmin/v1/devices/esp32-001/state
+topic read petmin/v1/devices/esp32-001/ack

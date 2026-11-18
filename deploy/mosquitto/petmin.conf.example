@@ -1,0 +1,22 @@
+# Mosquitto 2.0 compatible. Install as /etc/mosquitto/conf.d/petmin.conf
+# on a clean VPS. Do not keep another public MQTT listener on port 1883.
+
+listener 8883
+protocol mqtt
+allow_anonymous false
+password_file /etc/mosquitto/petmin/passwd
+acl_file /etc/mosquitto/petmin/acl
+
+certfile /etc/mosquitto/petmin/certs/fullchain.pem
+keyfile /etc/mosquitto/petmin/certs/privkey.pem
+
+persistence true
+persistence_location /var/lib/mosquitto/
+log_type error
+log_type warning
+log_type notice
+
+# Basic resource limits for this small device broker.
+max_connections 20
+max_keepalive 60
+message_size_limit 4096
