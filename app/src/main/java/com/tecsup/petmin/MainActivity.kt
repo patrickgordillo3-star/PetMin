@@ -7,6 +7,14 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -893,13 +901,6 @@ private fun FeedingScreen(
         )
     }
 
-    Text(
-        "Guardar un horario aquí no dispensa alimento. Consulta con un veterinario para definir una porción adecuada para tu mascota.",
-        modifier = Modifier.padding(horizontal = 2.dp),
-        style = MaterialTheme.typography.bodyMedium,
-        color = PetSecondaryText
-    )
-
     pendingDelete?.let { schedule ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
@@ -1632,7 +1633,21 @@ private fun LearningGameScreen(
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text("Perrito guía", style = MaterialTheme.typography.titleMedium, color = PetText, fontWeight = FontWeight.Bold)
-                    Text(when (state.quizCorrect) { true -> "¡Muy bien! ¡Respuesta correcta!"; false -> "No te preocupes, aprendemos juntos."; null -> "¡Vamos a aprender juntos!" }, style = MaterialTheme.typography.bodyMedium, color = PetSecondaryText)
+                    AnimatedVisibility(
+                        visible = state.quizAnswered,
+                        enter = fadeIn() + expandVertically() + scaleIn(animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy)),
+                        exit = fadeOut() + shrinkVertically()
+                    ) {
+                        Text(
+                            text = when (state.quizCorrect) { true -> "¡Bien!"; false -> "¡Vuélvelo a intentar!"; null -> "¡Vamos a aprender juntos!" },
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = when (state.quizCorrect) { true -> Color(0xFF2E7D32); false -> Color(0xFFC62828); null -> PetSecondaryText }
+                        )
+                    }
+                    if (!state.quizAnswered) {
+                        Text("¡Vamos a aprender juntos!", style = MaterialTheme.typography.bodyMedium, color = PetSecondaryText)
+                    }
                 }
             }
             if (quizFinished) {
@@ -1681,17 +1696,44 @@ private fun LearningGameScreen(
                 quizQuestion.options.forEachIndexed { index, option ->
                     AnswerOption("${('A' + index)}. $option", state.quizSelectedAnswer == index, enabled = !state.quizAnswered) { onQuizSelect(index) }
                 }
+
+                AnimatedVisibility(
+                    visible = state.quizAnswered && state.quizCorrect != null,
+                    enter = fadeIn(animationSpec = tween(300)) + scaleIn(animationSpec = tween(300)),
+                    exit = fadeOut(animationSpec = tween(300)) + shrinkVertically(animationSpec = tween(300))
+                ) {
+                    val isCorrect = state.quizCorrect == true
+                    val msg = if (isCorrect) "¡BIEN!" else "¡VUELVELO A INTENTAR!"
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(if (isCorrect) Color(0xFF2E7D32) else Color(0xFFD32F2F))
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            text = msg,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp
+                        )
+                    }
+                }
+
                 when {
                     !state.quizAnswered -> Button(onClick = onQuizSubmit, enabled = state.quizSelectedAnswer != null && !testInProgress, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(50)) { Text("Comprobar respuesta") }
                     state.quizCorrect == false -> {
-                        Surface(shape = RoundedCornerShape(16.dp), color = Color(0xFFFFE6E2)) {
-                            Text("${quizQuestion.explanation} ¡Inténtalo de nuevo!", Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium, color = PetText)
+                        Surface(shape = RoundedCornerShape(16.dp), color = Color(0xFFFFE6E2), border = BorderStroke(1.dp, Color(0xFFE57373)), modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(quizQuestion.explanation, style = MaterialTheme.typography.bodyMedium, color = PetText)
+                            }
                         }
                         OutlinedButton(onClick = onQuizRetry, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp), shape = RoundedCornerShape(50)) { Text("Intentar de nuevo") }
                     }
                     state.quizCorrect == true -> {
-                        Surface(shape = RoundedCornerShape(16.dp), color = Color(0xFFDDF4E6)) {
-                            Text(quizQuestion.explanation, Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium, color = PetText)
+                        Surface(shape = RoundedCornerShape(16.dp), color = Color(0xFFDDF4E6), border = BorderStroke(1.dp, Color(0xFF81C784)), modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(quizQuestion.explanation, style = MaterialTheme.typography.bodyMedium, color = PetText)
+                            }
                         }
                         if (quizQuestionIndex < questions.lastIndex) {
                             Button(onClick = onQuizNext, enabled = !state.missionSaving && state.missionSaveError == null, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp), shape = RoundedCornerShape(50)) { Text("Siguiente pregunta") }
@@ -1703,13 +1745,6 @@ private fun LearningGameScreen(
     }
         }
     }
-
-    Text(
-        "El cuestionario de la comida vigente solicita la apertura al completar cinco respuestas correctas. Las pruebas manuales están en Configuración del dispensador. El tutor de IA no controla el equipo.",
-        modifier = Modifier.padding(horizontal = 2.dp),
-        style = MaterialTheme.typography.bodySmall,
-        color = PetSecondaryText
-    )
 }
 
 @Composable
