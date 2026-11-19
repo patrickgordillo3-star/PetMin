@@ -39,4 +39,19 @@ class PetMinWelcomeTest {
         composeRule.onNodeWithTag("petminWelcome").assertDoesNotExist()
         composeRule.onNodeWithText("Pantalla principal").assertIsDisplayed()
     }
+
+    @Test
+    fun recreationDuringWaveResumesRemainingTime() {
+        composeRule.mainClock.autoAdvance = false
+        val restoration = StateRestorationTester(composeRule)
+        restoration.setContent {
+            PetMinTheme { PetMinWelcome { Text("Pantalla principal") } }
+        }
+        composeRule.mainClock.advanceTimeBy(1_400)
+        restoration.emulateSavedInstanceStateRestore()
+        composeRule.mainClock.advanceTimeBy(1_000)
+        composeRule.onNodeWithTag("petminWelcome").assertIsDisplayed()
+        composeRule.mainClock.advanceTimeBy(600)
+        composeRule.onNodeWithText("Pantalla principal").assertIsDisplayed()
+    }
 }
