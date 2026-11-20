@@ -5,6 +5,7 @@ import com.tecsup.petmin.BuildConfig
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 object OllamaConfig {
+    const val EMULATOR_BASE_URL = "http://10.0.2.2:11434"
     val baseUrl: String = BuildConfig.OLLAMA_BASE_URL
     val model: String = BuildConfig.OLLAMA_MODEL
 

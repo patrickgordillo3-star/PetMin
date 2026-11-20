@@ -16,6 +16,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.first
 import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -37,7 +38,7 @@ class MqttViewModel(internal val repository: MqttRepository) : ViewModel() {
     }
     val state = repository.state
     private val _controls = MutableStateFlow(MqttControlsState())
-    val controls = _controls.asStateFlow()
+    val controls: StateFlow<MqttControlsState> = _controls.asStateFlow()
 
     init {
         _controls.update { it.copy(busy = true) }

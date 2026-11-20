@@ -4,7 +4,8 @@
 
 - **Alimentación:** Rutinas con cariño, calendario, comidas del día y sus controles de edición/avisos. Se retiraron de esta pantalla MQTT, Mi dispensador, Historial de alimentación y Progreso de misiones.
 - **Configuración del dispensador:** acceso mediante el engranaje en la cabecera desde cualquier pestaña. Reúne Mi dispensador, MQTT, prueba de apertura y la configuración local existente. El botón Volver y el botón Atrás del sistema cierran este apartado. La conexión local preparatoria se identifica separadamente del canal MQTT real.
-- **Aprender → Jugar → Historial y progreso:** apartado desplegable con historial de alimentación y progreso de misiones. No se inventan entregas; un ACK del servo sigue sin representar alimento medido.
+- **Aprender:** chat educativo de Ollama. La barra de pestañas permanece visible; su engranaje permite introducir una dirección de teléfono o preparar la dirección de Ollama para el emulador.
+- **Juego → Historial y progreso:** pestaña independiente con el reto libre y el historial desplegable. Cambiar de pestaña conserva el reto de la sesión. «Nuevo reto libre» prepara otro cuestionario; no envía órdenes. Las misiones de comida siguen entrando desde «¡Reto listo!». No se inventan entregas; un ACK del servo sigue sin representar alimento medido.
 
 ## Apertura de prueba
 
@@ -30,7 +31,7 @@ No se cambia Room, su esquema, el firmware ni las credenciales. Los dos errores 
 1. Abrir Alimentación y comprobar que aparecen las rutinas y el calendario.
 2. Abrir el engranaje y verificar MQTT, Mi dispensador y la prueba. Sin telemetría válida el botón permanece deshabilitado.
 3. Con telemetría válida, abrir el diálogo y Cancelar: no debe enviarse ninguna orden. Confirmar una prueba únicamente con el mecanismo libre y comprobar el resultado real.
-4. Entrar a Aprender, Jugar y desplegar Historial y progreso; comprobar que no se pierde el avance al abrir/cerrar el apartado.
+4. Entrar a Juego y desplegar Historial y progreso; comprobar que no se pierde el avance al cambiar de pestaña.
 5. Verificar que una apertura de prueba y una misión no envían operaciones simultáneas desde los controles de la app.
 
 ## Verificación ejecutada

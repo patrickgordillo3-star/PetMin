@@ -1,8 +1,10 @@
-﻿# PetMin
+# PetMin
 
 PetMin es una aplicación Android educativa para promover el cuidado responsable de perros y gatos reales. Reúne información básica de una mascota, organización de horarios de alimentación y contenidos educativos en una interfaz en español.
 
 ## Funcionalidades disponibles
+
+- **Navegación:** cinco pestañas permanentes: Inicio, Comidas, Aprender, Juego y Mascota. Juego abre el reto libre y conserva el avance al cambiar de pestaña durante la sesión; las misiones de comida se abren desde «¡Reto listo!». El juego libre no envía órdenes al dispensador.
 
 - **Perfil de mascota:** permite guardar, editar y eliminar nombre, especie y edad opcional en el dispositivo.
 - **Horarios de alimentación:** el flujo «Plan de alimentación» permite preparar 2, 3 o una cantidad personalizada de comidas en una sola operación, añadir comidas a un plan existente y editar o quitar rutinas. Cada rutina conserva hora, gramos, recurrencia y su cuestionario a la hora de la comida. Los gramos los define la familia; la aplicación no calcula una ración veterinaria.
@@ -10,7 +12,7 @@ PetMin es una aplicación Android educativa para promover el cuidado responsable
 - **Widget de pantalla de inicio:** muestra el próximo horario de comida guardado y abre PetMin al tocarlo. Se puede añadir desde el selector de widgets del teléfono.
 - **Misiones y progreso:** las ideas de cuidado en familia aparecen como recordatorio en Inicio. El reto del horario se puede comenzar o reanudar desde el botón flotante; el avance queda asociado a una ocurrencia y se guarda en Room. Una misión completada suma 10 puntos una sola vez.
 - **Historial:** la aplicación distingue misiones educativas de entregas físicas. No registra una entrega como real sin una confirmación válida del ESP32.
-- **Aprendizaje:** incluye un tutor conversacional que responde mediante Ollama y un reto libre que selecciona cinco preguntas aleatorias de un banco local revisado de 50. Las preguntas incluyen tres opciones y explicación; se evitan repeticiones hasta recorrer el banco completo. La selección del reto no depende de la conexión ni del tiempo de generación de Ollama. El chat ofrece un modo de prueba con perrito animado y burbuja, además del modo clásico. Las respuestas se validan y puntúan en la app; las misiones de comidas conservan su cuestionario fijo y su progreso local.
+- **Aprendizaje:** incluye un tutor conversacional que responde mediante Ollama y un reto libre que selecciona cinco preguntas aleatorias de un banco local revisado de 50. Las preguntas incluyen tres opciones y explicación; se evitan repeticiones hasta recorrer el banco completo. La selección del reto no depende de la conexión ni del tiempo de generación de Ollama. El chat ofrece un modo de prueba con perrito animado y burbuja, además del modo clásico. Las respuestas se validan y puntúan en la app; las misiones de comidas conservan su progreso local; la conservación de sus preguntas al reabrirlas sigue pendiente.
 - **Persistencia local:** Room almacena perfil, rutinas, configuración no sensible del dispensador y ocurrencias/misiones mediante DAOs y repositorios, con ViewModels y StateFlow.
 
 La aplicación está construida con Kotlin, Jetpack Compose y Material 3. La arquitectura existente organiza la presentación con MVVM y el acceso a datos y servicios mediante repositorios.
@@ -20,6 +22,8 @@ La aplicación está construida con Kotlin, Jetpack Compose y Material 3. La arq
 El tutor usa el modelo `petmin-educador:latest` a través de Ollama. En el emulador Android, la URL predeterminada `http://10.0.2.2:11434` apunta al equipo anfitrión. En un teléfono físico, configura desde el engranaje del chat la dirección IPv4 local de la computadora con Ollama; ambos equipos deben estar en la misma Wi-Fi y Ollama debe aceptar conexiones LAN. Consulta [`ai/ollama/README.md`](ai/ollama/README.md) para configurar Windows y el firewall.
 
 Consulta [`ai/ollama/README.md`](ai/ollama/README.md) para los pasos de configuración y las propiedades locales opcionales. No agregues configuraciones locales ni credenciales al repositorio.
+
+En **Aprender → Configurar Ollama → Usar emulador de Android Studio** puedes preparar `http://10.0.2.2:11434`; pulsa Guardar para aplicarlo. La dirección personalizada del teléfono se conserva hasta que guardes otra. Consulta [las pruebas en emulador](docs/pruebas-emulador.md) para preparar el dispositivo virtual y distinguir esta dirección del broker MQTT real. Las pruebas físicas de ESP32 se realizarán posteriormente.
 
 ## Requisitos
 
@@ -83,7 +87,7 @@ Consulta [el protocolo MQTT](docs/esp32-mqtt.md), [la seguridad y configuración
 
 ### Límites de seguridad y firmware
 
-La integración usa el cuestionario fijo, no respuestas de IA, para habilitar una comida. Room reserva atómicamente un único intento antes de publicar. Una interrupción o un ACK ausente no provoca reenvíos automáticos. El estado `SERVO_APPLIED` confirma la orden al PWM, sin demostrar gramos dispensados ni movimiento mediante sensor. No se implementó autenticación adulta verificable en este cambio. Android y el teléfono no garantizan alimentación si están apagados, sin permisos, sin red o si el juego no se completa.
+La integración usa preguntas del banco educativo local para habilitar una comida; el tutor de IA no controla el dispositivo. Room reserva atómicamente un único intento antes de publicar. Una interrupción o un ACK ausente no provoca reenvíos automáticos. El estado `SERVO_APPLIED` confirma la orden al PWM, sin demostrar gramos dispensados ni movimiento mediante sensor. No se implementó autenticación adulta verificable en este cambio. Android y el teléfono no garantizan alimentación si están apagados, sin permisos, sin red o si el juego no se completa. La [revisión del proyecto](docs/revision-proyecto-2026-11-19.md) detalla los pendientes, incluida la conservación de las preguntas al reabrir una misión.
 
 El brief aporta una propuesta de conexiones (SG90 GPIO 18, HX711 DT 21/SCK 22, RC522 SPI y buzzer GPIO 15), pero el modelo de placa y el montaje eléctrico no se verificaron en el dispositivo físico. Antes de energizarlo, confirmar placa, fuente del servo, tierra común, niveles eléctricos, calibración de balanza y cableado. La integración juego–MQTT descrita arriba solo acciona el servo; no mide una entrega ni integra balanza, RFID o buzzer.
 

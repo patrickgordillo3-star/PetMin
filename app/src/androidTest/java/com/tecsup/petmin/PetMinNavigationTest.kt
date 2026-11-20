@@ -10,28 +10,39 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import org.junit.Rule
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.Assert.assertTrue
 
 class PetMinNavigationTest {
+    private var previousServerUrl: String? = null
     @get:Rule
     val composeRule = createAndroidComposeRule<MainActivity>()
 
     @Before
     fun waitForWelcomeToFinish() {
+        previousServerUrl = composeRule.activity.getSharedPreferences("petmin_ollama", android.content.Context.MODE_PRIVATE)
+            .getString("base_url", null)
         composeRule.waitUntil(timeoutMillis = 10_000) {
-            composeRule.onAllNodesWithText("¡Hola!").fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithText("¡Hola, cuidador!").fetchSemanticsNodes().isNotEmpty()
         }
     }
 
+    @After
+    fun restoreServerAddress() {
+        val editor = composeRule.activity.getSharedPreferences("petmin_ollama", android.content.Context.MODE_PRIVATE).edit()
+        previousServerUrl?.let { editor.putString("base_url", it) } ?: editor.remove("base_url")
+        editor.commit()
+    }
+
     @Test
-    fun bottomNavigationOpensAllFourScreens() {
-        composeRule.onNodeWithText("¡Hola!").assertIsDisplayed()
+    fun bottomNavigationOpensAllFiveScreens() {
+        composeRule.onNodeWithText("¡Hola, cuidador!").assertIsDisplayed()
 
         // Select the bottom navigation item while the home screen is still visible.
-        composeRule.onAllNodesWithText("Comidas").get(0).performClick()
-        composeRule.onNodeWithText("Hoy").assertIsDisplayed()
+        composeRule.onNodeWithTag("tabFeeding").performClick()
+        composeRule.onNodeWithText("Hoy").performScrollTo().assertIsDisplayed()
 
         composeRule.onNodeWithText("Aprender").performClick()
         composeRule.onNodeWithText("Chat educativo").assertIsDisplayed()
@@ -39,15 +50,18 @@ class PetMinNavigationTest {
         assertTrue(composeRule.onAllNodesWithText("Pregunta a PetMin").fetchSemanticsNodes().isEmpty())
         composeRule.onNodeWithText("Escribe aquí…").assertIsDisplayed()
 
-        composeRule.onNodeWithTag("chatHomeButton").performClick()
-        composeRule.onNodeWithText("Mascota").performClick()
-        composeRule.onNodeWithText("Tu mascota").assertIsDisplayed()
+        composeRule.onNodeWithTag("tabGame").performClick()
+        composeRule.onNodeWithText("Reto de cuidado").assertIsDisplayed()
+        composeRule.onNodeWithTag("gameHistoryToggle").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("tabHome").performClick()
+        composeRule.onNodeWithTag("tabProfile").performClick()
+        composeRule.onNodeWithText("Nombre").performScrollTo().assertIsDisplayed()
 
         composeRule.onNodeWithText("Inicio").performClick()
-        composeRule.onNodeWithText("¡Hola!").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Rostro golden retriever PetMin").assertIsDisplayed()
-        composeRule.onNodeWithText("Misiones en familia").assertIsDisplayed()
-        composeRule.onNodeWithText("Agua fresca").assertIsDisplayed()
+        composeRule.onNodeWithText("¡Hola, cuidador!").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Misiones en familia").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Agua fresca").performScrollTo().assertIsDisplayed()
         assertTrue(composeRule.onAllNodesWithText("Un hogar lleno de cuidados").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithText("El dispensador").fetchSemanticsNodes().isEmpty())
     }
@@ -79,7 +93,8 @@ class PetMinNavigationTest {
 
     @Test
     fun feedingCalendarOpensSimpleMealPlanFlow() {
-        composeRule.onAllNodesWithText("Comidas").get(0).performClick()
+        composeRule.onNodeWithTag("tabFeeding").performClick()
+        composeRule.onNodeWithText("Ajustes para adultos").performScrollTo().performClick()
         composeRule.onNodeWithTag("newFeedingFab").performScrollTo().performClick()
         composeRule.onNodeWithText("Plan de alimentación").assertIsDisplayed()
         val chooseCountIsVisible = composeRule.onAllNodesWithText("¿Cuántas comidas quieres programar al día?")
@@ -100,9 +115,9 @@ class PetMinNavigationTest {
     }
 
     @Test
-    fun feedingOnlyShowsRoutinesAndCalendarAndLearnOffersAiQuiz() {
-        composeRule.onAllNodesWithText("Comidas").get(0).performClick()
-        composeRule.onNodeWithText("Rutinas con cariño").assertIsDisplayed()
+    fun feedingAndChatKeepTheGameTabAccessible() {
+        composeRule.onNodeWithTag("tabFeeding").performClick()
+        composeRule.onNodeWithText("Rutinas con cariño").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Calendario de comidas").performScrollTo().assertIsDisplayed()
         assertTrue(composeRule.onAllNodesWithText("Estado MQTT del ESP32").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithText("Mi dispensador").fetchSemanticsNodes().isEmpty())
@@ -112,9 +127,41 @@ class PetMinNavigationTest {
         assertTrue(composeRule.onAllNodesWithText("Reto IA").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithText("Jugar").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithText("Misiones en familia").fetchSemanticsNodes().isEmpty())
-        assertTrue(composeRule.onAllNodesWithText("Inicio").fetchSemanticsNodes().isEmpty())
+        composeRule.onNodeWithTag("tabHome").assertIsDisplayed()
+        composeRule.onNodeWithTag("tabGame").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("gameHistoryToggle").assertIsDisplayed()
+        composeRule.onNodeWithTag("tabLearn").performClick()
         composeRule.onNodeWithTag("chatHomeButton").performClick()
         composeRule.onNodeWithText("Inicio").assertIsDisplayed()
+    }
+
+    @Test
+    fun gameKeepsTheAnsweredQuestionWhenSwitchingTabs() {
+        composeRule.onNodeWithTag("tabGame").performClick()
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText("Pregunta 1 de 5").fetchSemanticsNodes().isNotEmpty()
+        }
+        val question = com.tecsup.petmin.data.ollama.CareQuizQuestionBank.questions.first {
+            composeRule.onAllNodesWithText(it.prompt).fetchSemanticsNodes().isNotEmpty()
+        }
+        val option = "${('A' + question.correctAnswer)}. ${question.options[question.correctAnswer]}"
+        composeRule.onNodeWithText(option).performScrollTo().performClick()
+        composeRule.onNodeWithText("Comprobar respuesta").performScrollTo().performClick()
+        composeRule.onNodeWithTag("tabLearn").performClick()
+        composeRule.onNodeWithTag("tabGame").performClick()
+        composeRule.onNodeWithText(question.prompt).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Siguiente pregunta").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun emulatorPresetIsSavedOnlyAfterConfirmation() {
+        composeRule.onNodeWithTag("tabLearn").performClick()
+        composeRule.onNodeWithContentDescription("Configurar Ollama").performClick()
+        composeRule.onNodeWithTag("ollamaEmulatorPreset").performClick()
+        composeRule.onNodeWithText("Guardar").performClick()
+        composeRule.onNodeWithContentDescription("Configurar Ollama").performClick()
+        composeRule.onNodeWithText("http://10.0.2.2:11434").assertIsDisplayed()
+        composeRule.onNodeWithText("Cancelar").performClick()
     }
 
     @Test
