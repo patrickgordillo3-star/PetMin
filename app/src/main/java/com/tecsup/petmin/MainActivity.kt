@@ -11,10 +11,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -26,6 +23,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -54,6 +52,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.SportsEsports
@@ -114,6 +119,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.text.style.TextDecoration
 import android.Manifest
 import android.os.Build
 import androidx.compose.ui.unit.dp
@@ -1523,10 +1530,13 @@ private fun LearningGameScreen(
     onQuizRestart: () -> Unit,
     onQuizRetrySave: () -> Unit
 ) {
-    OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = RoundedCornerShape(50)) {
-        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
-        Spacer(Modifier.size(8.dp))
-        Text("Volver al chat")
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Surface(shape = CircleShape, color = PetSky) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver al chat", tint = PetText)
+            }
+        }
+        Text("Juego de preguntas", style = MaterialTheme.typography.titleLarge, color = PetText, fontWeight = FontWeight.Bold)
     }
     var showHistory by rememberSaveable { mutableStateOf(false) }
     OutlinedButton(onClick = { showHistory = !showHistory },
@@ -1542,8 +1552,6 @@ private fun LearningGameScreen(
         ) { Text("Nuevo reto libre") }
     }
     if (testInProgress) FeedbackText("Un adulto está probando el dispensador. Espera a que termine antes de seguir.")
-    MascotHeroCard("¡Juguemos a cuidar!", "Responde cinco preguntas y aprende con tu familia.", PetLilac)
-    SectionHeading("Reto de cuidado")
     when {
         state.isGeneratingQuiz -> ContentCard(containerColor = PetSky) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1561,136 +1569,198 @@ private fun LearningGameScreen(
             Text("No hay preguntas disponibles. Vuelve al chat e inténtalo otra vez.", style = MaterialTheme.typography.bodyMedium, color = PetText)
         }
         else -> {
-    val questions = state.quizQuestions
-    val quizQuestionIndex = state.quizQuestionIndex.coerceIn(questions.indices)
-    val quizQuestion = questions[quizQuestionIndex]
-    val quizPassed = quizQuestionIndex == questions.lastIndex && state.quizAnswered && state.quizCorrect == true
-    val quizFinished = quizPassed && (state.mission == null || state.mission.missionStatus == "COMPLETED")
-    ContentCard(containerColor = PetLemon) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Surface(shape = RoundedCornerShape(50), color = when (state.quizCorrect) {
-                    true -> Color(0xFFDDF4E6)
-                    false -> Color(0xFFFFE4E1)
-                    null -> Color.White
-                }, modifier = Modifier.size(78.dp)) {
-                    Box(contentAlignment = Alignment.Center) {
-                        PetDog(Modifier.size(70.dp), when (state.quizCorrect) { true -> DogMood.Happy; false -> DogMood.Sad; null -> DogMood.Neutral })
-                    }
-                }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("Perrito guía", style = MaterialTheme.typography.titleMedium, color = PetText, fontWeight = FontWeight.Bold)
-                    AnimatedVisibility(
-                        visible = state.quizAnswered,
-                        enter = fadeIn() + expandVertically() + scaleIn(animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy)),
-                        exit = fadeOut() + shrinkVertically()
-                    ) {
+            val questions = state.quizQuestions
+            val quizQuestionIndex = state.quizQuestionIndex.coerceIn(questions.indices)
+            val quizQuestion = questions[quizQuestionIndex]
+            val quizPassed = quizQuestionIndex == questions.lastIndex && state.quizAnswered && state.quizCorrect == true
+            val quizFinished = quizPassed && (state.mission == null || state.mission.missionStatus == "COMPLETED")
+            QuizProgressCard(quizQuestionIndex + 1, questions.size, state.quizCorrect)
+
+            if (quizPassed) {
+                QuizCard(PetCard) {
+                    if (quizFinished) {
                         Text(
-                            text = when (state.quizCorrect) { true -> "¡Bien!"; false -> "¡Vuélvelo a intentar!"; null -> "¡Vamos a aprender juntos!" },
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = when (state.quizCorrect) { true -> Color(0xFF2E7D32); false -> Color(0xFFC62828); null -> PetSecondaryText }
+                            if (state.mission != null) "¡Misión completada! Ganaste 10 puntos. La app mostrará si el dispensador confirmó la orden." else "¡Terminaste el reto! Lograste ${state.quizScore} de ${questions.size} respuestas correctas.",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = PetText,
+                            fontWeight = FontWeight.Bold
                         )
-                    }
-                    if (!state.quizAnswered) {
-                        Text("¡Vamos a aprender juntos!", style = MaterialTheme.typography.bodyMedium, color = PetSecondaryText)
-                    }
-                }
-            }
-            if (quizFinished) {
-                Text(
-                    if (state.mission != null) "¡Misión completada! Ganaste 10 puntos. La app mostrará si el dispensador confirmó la orden." else "¡Terminaste el reto! Lograste ${state.quizScore} de ${questions.size} respuestas correctas.",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = PetText,
-                    fontWeight = FontWeight.Bold
-                )
-                state.missionSaveError?.let { FeedbackText(it, isError = true) }
-                if (state.servoInProgress) LinearProgressIndicator(Modifier.fillMaxWidth())
-                state.servoNotice?.let { FeedbackText(it) }
-                Button(onClick = onBack, enabled = !state.servoInProgress && !state.missionSaving, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(50)) { Text("Volver a aprender") }
-            } else if (quizPassed) {
-                if (state.missionSaveError != null) {
-                    FeedbackText(state.missionSaveError, isError = true)
-                    OutlinedButton(onClick = onQuizRetrySave, enabled = !testInProgress, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp), shape = RoundedCornerShape(50)) { Text("Reintentar guardar la misión") }
-                } else {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        CircularProgressIndicator(color = PetBlue, modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
-                        Text("Guardando el resultado de la misión…", style = MaterialTheme.typography.bodyMedium, color = PetSecondaryText)
+                        state.missionSaveError?.let { FeedbackText(it, isError = true) }
+                        if (state.servoInProgress) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        state.servoNotice?.let { FeedbackText(it) }
+                        Button(onClick = onBack, enabled = !state.servoInProgress && !state.missionSaving, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(50)) { Text("Volver a aprender") }
+                    } else if (quizPassed) {
+                        if (state.missionSaveError != null) {
+                            FeedbackText(state.missionSaveError, isError = true)
+                            OutlinedButton(onClick = onQuizRetrySave, enabled = !testInProgress, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp), shape = RoundedCornerShape(50)) { Text("Reintentar guardar la misión") }
+                        } else {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                CircularProgressIndicator(color = PetBlue, modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                                Text("Guardando el resultado de la misión…", style = MaterialTheme.typography.bodyMedium, color = PetSecondaryText)
+                            }
+                        }
                     }
                 }
             } else {
-                state.mission?.let { mission ->
-                    Text("Reto de la comida · ${java.text.SimpleDateFormat("dd/MM HH:mm", androidx.compose.ui.platform.LocalConfiguration.current.locales[0]).format(java.util.Date(mission.scheduledAtEpochMillis))}", style = MaterialTheme.typography.labelLarge, color = PetBlue, fontWeight = FontWeight.Bold)
-                    Text("Tu familia: ${state.completedMissions} retos · ${state.totalPoints} puntos", style = MaterialTheme.typography.bodyMedium, color = PetSecondaryText)
-                }
-                state.missionSaveError?.let {
-                    FeedbackText(it, isError = true)
-                    OutlinedButton(onClick = onQuizRetrySave, enabled = !state.missionSaving && !testInProgress) { Text("Reintentar guardar respuesta") }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Pregunta ${quizQuestionIndex + 1} de ${questions.size}", style = MaterialTheme.typography.labelLarge, color = PetBlue, fontWeight = FontWeight.Bold)
-                    Text("· ${quizQuestion.topic}", style = MaterialTheme.typography.labelLarge, color = PetText)
-                }
-                LinearProgressIndicator(
-                    progress = { (quizQuestionIndex + 1).toFloat() / questions.size },
-                    modifier = Modifier.fillMaxWidth().height(8.dp),
-                    color = PetBlue,
-                    trackColor = Color.White,
-                    gapSize = 0.dp,
-                    drawStopIndicator = {}
-                )
-                Text(quizQuestion.prompt, style = MaterialTheme.typography.titleLarge, color = PetText, fontWeight = FontWeight.Bold)
-                quizQuestion.options.forEachIndexed { index, option ->
-                    AnswerOption("${('A' + index)}. $option", state.quizSelectedAnswer == index, enabled = !state.quizAnswered) { onQuizSelect(index) }
+                QuizCard(PetCard) {
+                    state.mission?.let { mission ->
+                        Text("Reto de la comida · ${java.text.SimpleDateFormat("dd/MM HH:mm", androidx.compose.ui.platform.LocalConfiguration.current.locales[0]).format(java.util.Date(mission.scheduledAtEpochMillis))}", style = MaterialTheme.typography.labelLarge, color = PetBlue, fontWeight = FontWeight.Bold)
+                        Text("Tu familia: ${state.completedMissions} retos · ${state.totalPoints} puntos", style = MaterialTheme.typography.bodyMedium, color = PetSecondaryText)
+                    }
+                    state.missionSaveError?.let {
+                        FeedbackText(it, isError = true)
+                        OutlinedButton(onClick = onQuizRetrySave, enabled = !state.missionSaving && !testInProgress) { Text("Reintentar guardar respuesta") }
+                    }
+                    Surface(shape = CircleShape, color = PetSky, contentColor = PetText) {
+                        Row(
+                            Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(Icons.Filled.Favorite, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Text(quizQuestion.topic, style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                    Text(quizQuestion.prompt, style = MaterialTheme.typography.headlineSmall, color = PetText, fontWeight = FontWeight.ExtraBold)
+                    quizQuestion.options.forEachIndexed { index, option ->
+                        val selected = state.quizSelectedAnswer == index
+                        AnswerOption(
+                            letter = ('A' + index).toString(),
+                            text = option,
+                            selected = selected,
+                            enabled = !state.quizAnswered,
+                            result = state.quizCorrect.takeIf { state.quizAnswered && selected }
+                        ) { onQuizSelect(index) }
+                    }
                 }
 
+                if (!state.quizAnswered) {
+                    QuizAction("Comprobar respuesta", onQuizSubmit, enabled = state.quizSelectedAnswer != null && !testInProgress)
+                }
                 AnimatedVisibility(
                     visible = state.quizAnswered && state.quizCorrect != null,
                     enter = fadeIn(animationSpec = tween(300)) + scaleIn(animationSpec = tween(300)),
                     exit = fadeOut(animationSpec = tween(300)) + shrinkVertically(animationSpec = tween(300))
                 ) {
-                    val isCorrect = state.quizCorrect == true
-                    val msg = if (isCorrect) "¡BIEN!" else "¡VUELVELO A INTENTAR!"
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(if (isCorrect) Color(0xFF2E7D32) else Color(0xFFD32F2F))
-                            .padding(horizontal = 16.dp, vertical = 8.dp)
-                    ) {
-                        Text(
-                            text = msg,
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp
-                        )
-                    }
-                }
-
-                when {
-                    !state.quizAnswered -> Button(onClick = onQuizSubmit, enabled = state.quizSelectedAnswer != null && !testInProgress, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(50)) { Text("Comprobar respuesta") }
-                    state.quizCorrect == false -> {
-                        Surface(shape = RoundedCornerShape(16.dp), color = Color(0xFFFFE6E2), border = BorderStroke(1.dp, Color(0xFFE57373)), modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(quizQuestion.explanation, style = MaterialTheme.typography.bodyMedium, color = PetText)
+                    val correct = state.quizCorrect == true
+                    QuizCard(if (correct) PetMint else PetPeach) {
+                        Surface(
+                            shape = CircleShape,
+                            color = if (correct) QuizCorrect else MaterialTheme.colorScheme.error,
+                            contentColor = Color.White
+                        ) {
+                            Text(
+                                if (correct) "¡Bien!" else "¡Vuélvelo a intentar!",
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Surface(shape = RoundedCornerShape(18.dp), color = PetCard, contentColor = PetText) {
+                            Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(Icons.Filled.Lightbulb, contentDescription = null, tint = QuizBlue)
+                                Text(quizQuestion.explanation, style = MaterialTheme.typography.bodyLarge)
                             }
                         }
-                        OutlinedButton(onClick = onQuizRetry, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp), shape = RoundedCornerShape(50)) { Text("Intentar de nuevo") }
-                    }
-                    state.quizCorrect == true -> {
-                        Surface(shape = RoundedCornerShape(16.dp), color = Color(0xFFDDF4E6), border = BorderStroke(1.dp, Color(0xFF81C784)), modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(quizQuestion.explanation, style = MaterialTheme.typography.bodyMedium, color = PetText)
-                            }
-                        }
-                        if (quizQuestionIndex < questions.lastIndex) {
-                            Button(onClick = onQuizNext, enabled = !state.missionSaving && state.missionSaveError == null, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp), shape = RoundedCornerShape(50)) { Text("Siguiente pregunta") }
+                        if (correct) {
+                            QuizAction(
+                                "Siguiente pregunta", onQuizNext,
+                                enabled = !state.missionSaving && state.missionSaveError == null,
+                                icon = Icons.AutoMirrored.Filled.ArrowForward
+                            )
+                        } else if (state.quizCorrect == false) {
+                            QuizAction("Intentar de nuevo", onQuizRetry, icon = Icons.Filled.Refresh)
                         }
                     }
                 }
             }
         }
     }
+}
+
+private val QuizBlue = Color(0xFF00658D)
+private val QuizCorrect = Color(0xFF176747)
+
+@Composable
+private fun QuizCard(color: Color, content: @Composable () -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(28.dp),
+        color = color,
+        shadowElevation = 2.dp
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            content()
         }
+    }
+}
+
+@Composable
+private fun QuizProgressCard(question: Int, total: Int, correct: Boolean?) {
+    val progress = question.toFloat() / total
+    QuizCard(PetSky) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Surface(shape = CircleShape, color = PetCard, modifier = Modifier.size(56.dp)) {
+                PetDog(
+                    Modifier.padding(3.dp),
+                    when (correct) {
+                        true -> DogMood.Happy
+                        false -> DogMood.Sad
+                        null -> DogMood.Neutral
+                    }
+                )
+            }
+            Column(Modifier.weight(1f)) {
+                Text("Perrito guía", style = MaterialTheme.typography.labelLarge, color = PetSecondaryText)
+                Text("Reto de cuidado", style = MaterialTheme.typography.headlineSmall, color = PetText, fontWeight = FontWeight.ExtraBold)
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon(Icons.Filled.Verified, contentDescription = null, tint = QuizBlue, modifier = Modifier.size(18.dp))
+            Text("Pregunta $question de $total", style = MaterialTheme.typography.labelLarge, color = PetText)
+        }
+        BoxWithConstraints(Modifier.fillMaxWidth().height(26.dp), contentAlignment = Alignment.CenterStart) {
+            LinearProgressIndicator(
+                progress = { progress },
+                modifier = Modifier.fillMaxWidth().height(16.dp).clip(CircleShape),
+                color = PetCyan,
+                trackColor = PetCard,
+                gapSize = 0.dp,
+                drawStopIndicator = {}
+            )
+            Surface(
+                modifier = Modifier.offset(x = (maxWidth - 26.dp).coerceAtLeast(0.dp) * progress).size(26.dp),
+                shape = CircleShape,
+                color = PetCard,
+                shadowElevation = 2.dp
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.Pets, contentDescription = null, tint = QuizBlue, modifier = Modifier.size(16.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuizAction(
+    text: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    icon: ImageVector? = null
+) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+        shape = CircleShape,
+        colors = ButtonDefaults.buttonColors(containerColor = QuizBlue, contentColor = Color.White)
+    ) {
+        icon?.let {
+            Icon(it, contentDescription = null, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -1731,20 +1801,66 @@ private fun GameHistorySection(history: List<com.tecsup.petmin.data.FeedingOccur
 }
 
 @Composable
-private fun AnswerOption(text: String, selected: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
+private fun AnswerOption(
+    letter: String,
+    text: String,
+    selected: Boolean,
+    enabled: Boolean,
+    result: Boolean?,
+    onClick: () -> Unit
+) {
+    val accent = when (result) {
+        true -> QuizCorrect
+        false -> MaterialTheme.colorScheme.error
+        null -> if (selected) QuizBlue else PetSecondaryText
+    }
+    val background = when (result) {
+        true -> PetMint
+        false -> Color(0xFFFFE9E6)
+        null -> if (selected) PetSky else PetBackground
+    }
     OutlinedButton(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp).semantics { this.selected = selected },
+        shape = RoundedCornerShape(24.dp),
         enabled = enabled,
-        border = BorderStroke(1.dp, if (selected) PetBlue else PetBorder),
+        border = BorderStroke(1.dp, if (selected) accent else PetBorder),
         colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = if (selected) Color(0xFFDCEFFC) else PetCard,
-            contentColor = PetText
+            containerColor = background,
+            contentColor = PetText,
+            disabledContainerColor = background,
+            disabledContentColor = PetText
         ),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)
     ) {
-        Text(text, modifier = Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodyLarge)
+        Surface(shape = CircleShape, color = if (selected) accent else PetSky, modifier = Modifier.size(36.dp)) {
+            Box(contentAlignment = Alignment.Center) {
+                Text(letter, color = if (selected) Color.White else PetText, fontWeight = FontWeight.Bold)
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                textDecoration = if (result == false) TextDecoration.LineThrough else null
+            )
+            result?.let {
+                Text(if (it) "Respuesta correcta" else "Respuesta incorrecta", color = accent, style = MaterialTheme.typography.labelMedium)
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        Icon(
+            when {
+                result == false -> Icons.Filled.Close
+                selected -> Icons.Filled.Check
+                else -> Icons.Filled.RadioButtonUnchecked
+            },
+            contentDescription = null,
+            tint = accent,
+            modifier = Modifier.size(22.dp)
+        )
     }
 }
 
