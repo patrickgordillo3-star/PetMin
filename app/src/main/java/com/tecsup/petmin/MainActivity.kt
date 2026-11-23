@@ -1650,7 +1650,7 @@ private fun LearningGameScreen(
                             contentColor = Color.White
                         ) {
                             Text(
-                                if (correct) "¡Bien!" else "¡Vuélvelo a intentar!",
+                                if (correct) "¡Bien!" else "¡Casi lo logras!",
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold
