@@ -1,6 +1,6 @@
 # Calendario → juego → servo
 
-Al llegar el día y hora de una comida activa, PetMin abre el juego de cinco preguntas si la Activity está visible. En segundo plano/cerrada, programa una notificación que abre esa misión al tocarla. No intenta saltar las [restricciones de apertura de pantallas de Android](https://developer.android.com/guide/components/activities/background-starts). La alarma usa `setAndAllowWhileIdle` y puede retrasarse por Android; no se promete apertura exacta con la app cerrada. Se retiró la anticipación de 30 minutos del planificador; el campo legacy se conserva en Room sin cambiar el esquema ni perder datos.
+PetMin programa una notificación 30 minutos antes de la fecha y hora de una comida activa, usando `notificationLeadMinutes` (30 por defecto) sin modificar el esquema de Room. El aviso puede caer en el día anterior; tocarlo abre el calendario en la fecha programada. Si se guarda una rutina dentro de esos 30 minutos, se programa un aviso inmediato. Al llegar la hora real aparece «¡Reto listo!» para que el niño decida cuándo comenzar. La notificación anticipada no inicia la misión, no registra entregas ni envía órdenes al servo. Un marcador separado del progreso evita avisos duplicados al reabrir la app. La alarma usa `setAndAllowWhileIdle` y puede retrasarse por Android; no se garantiza entrega exacta. No se intentan saltar las [restricciones de apertura de pantallas de Android](https://developer.android.com/guide/components/activities/background-starts).
 
 ## Apertura por misión
 

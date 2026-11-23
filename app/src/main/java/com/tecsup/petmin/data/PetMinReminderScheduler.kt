@@ -23,7 +23,10 @@ class PetMinReminderScheduler(private val context: Context) : FeedingReminderSch
             cancel(schedule.id)
             return false
         }
-        val planned = runCatching { FeedingReminderPlanner.next(schedule, nowEpochMillis) }.getOrElse {
+        val planned = runCatching {
+            FeedingReminderPlanner.nextToNotify(schedule, nowEpochMillis,
+                FeedingReminderDeliveryStore(context).lastNotifiedAt(schedule.id))
+        }.getOrElse {
             cancel(schedule.id)
             return true
         }
@@ -66,6 +69,7 @@ class PetMinReminderScheduler(private val context: Context) : FeedingReminderSch
 
 class FeedingReminderReceiver : android.content.BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != PetMinReminderScheduler.ACTION_FEEDING_REMINDER) return
         val scheduleId = intent.getLongExtra(PetMinReminderScheduler.EXTRA_SCHEDULE_ID, -1L)
         val scheduledAt = intent.getLongExtra(PetMinReminderScheduler.EXTRA_SCHEDULED_AT, -1L)
         val amount = intent.getIntExtra(PetMinReminderScheduler.EXTRA_AMOUNT_GRAMS, 0)
@@ -77,8 +81,7 @@ class FeedingReminderReceiver : android.content.BroadcastReceiver() {
                 val saved = dao.getById(scheduleId) ?: return@launch
                 if (!saved.isActive) return@launch
                 val now = System.currentTimeMillis()
-                val selectedDate = FeedingCalendarPlanner.localDateEpochDay(scheduledAt)
-                if (saved.timeMinutes != localMinutes(scheduledAt) || !FeedingCalendarPlanner.occursOn(saved, selectedDate) || scheduledAt > now || selectedDate != FeedingCalendarPlanner.localDateEpochDay(now)) {
+                if (!FeedingReminderPlanner.canDeliver(saved, scheduledAt, now)) {
                     PetMinReminderScheduler(context).schedule(saved, now)
                     return@launch
                 }
@@ -88,15 +91,9 @@ class FeedingReminderReceiver : android.content.BroadcastReceiver() {
                     PetMinReminderScheduler(context).schedule(saved, now)
                     return@launch
                 }
-                PetMinDatabase.getInstance(context).feedingOccurrenceDao().insertIfAbsent(
-                    FeedingOccurrenceEntity(
-                        occurrenceId = FeedingOccurrenceEntity.idFor(scheduleId, scheduledAt),
-                        scheduleId = scheduleId,
-                        scheduledAtEpochMillis = scheduledAt,
-                        amountGrams = saved.amountGrams
-                    )
-                )
-                showNotification(context, scheduleId, scheduledAt, saved.amountGrams)
+                FeedingReminderDeliveryStore(context).deliverOnce(scheduleId, scheduledAt) {
+                    showNotification(context, scheduleId, scheduledAt, saved.amountGrams, now)
+                }
                 // One-time meals consume their alarm; recurring routines plan their next selected day.
                 if (saved.isOneTime) PetMinReminderScheduler(context).cancel(saved.id)
                 else PetMinReminderScheduler(context).schedule(saved, now)
@@ -106,14 +103,14 @@ class FeedingReminderReceiver : android.content.BroadcastReceiver() {
         }
     }
 
-    private fun showNotification(context: Context, scheduleId: Long, scheduledAt: Long, amount: Int) {
+    private fun showNotification(context: Context, scheduleId: Long, scheduledAt: Long, amount: Int, now: Long) {
         val manager = context.getSystemService(android.app.NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26) {
             manager.createNotificationChannel(android.app.NotificationChannel(
                 PetMinReminderScheduler.CHANNEL_ID,
                 "Misiones de alimentación",
                 android.app.NotificationManager.IMPORTANCE_DEFAULT
-            ).apply { description = "Cuestionarios a la hora de las comidas" })
+            ).apply { description = "Avisos 30 minutos antes de los desafíos de alimentación" })
         }
         val launch = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -125,12 +122,17 @@ class FeedingReminderReceiver : android.content.BroadcastReceiver() {
         val occurrenceId = FeedingOccurrenceEntity.idFor(scheduleId, scheduledAt)
         val occurrenceNotificationId = occurrenceId.hashCode()
         val contentIntent = PendingIntent.getActivity(context, occurrenceNotificationId, launch, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val time = java.text.SimpleDateFormat("H:mm", java.util.Locale.getDefault()).format(java.util.Date(scheduledAt))
+        val time = java.text.SimpleDateFormat("dd/MM · HH:mm", java.util.Locale.getDefault()).format(java.util.Date(scheduledAt))
+        val upcoming = now < scheduledAt
         val notification = NotificationCompat.Builder(context, PetMinReminderScheduler.CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification_petmin)
-            .setContentTitle("¡Hay un reto listo!")
-            .setContentText("Llegó el horario de comida de las $time. Abre PetMin para empezar.")
-            .setStyle(NotificationCompat.BigTextStyle().bigText("Abre PetMin y toca el botón «¡Reto listo!» para comenzar las preguntas con tu familia."))
+            .setContentTitle(if (upcoming) "¡Se acerca tu desafío!" else "¡Hay un reto listo!")
+            .setContentText(if (upcoming) "Tu desafío está programado para el $time." else "Llegó el horario de tu desafío del $time.")
+            .setStyle(NotificationCompat.BigTextStyle().bigText(
+                if (upcoming) "Tu desafío está programado para el $time. Prepárate con tu familia; podrás comenzarlo cuando llegue su hora."
+                else "Abre PetMin y toca el botón «¡Reto listo!» para comenzar las preguntas con tu familia."
+            ))
+            .setOnlyAlertOnce(true)
             .setContentIntent(contentIntent)
             .setAutoCancel(true)
             .build()
@@ -139,10 +141,6 @@ class FeedingReminderReceiver : android.content.BroadcastReceiver() {
         }
     }
 
-    private fun localMinutes(epochMillis: Long): Int = java.util.Calendar.getInstance().run {
-        timeInMillis = epochMillis
-        get(java.util.Calendar.HOUR_OF_DAY) * 60 + get(java.util.Calendar.MINUTE)
-    }
 }
 
 class FeedingReminderRestoreReceiver : android.content.BroadcastReceiver() {
