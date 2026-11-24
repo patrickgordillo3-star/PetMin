@@ -1,0 +1,14 @@
+{
+  "nombre": "PetMin / Cabeza y patitas",
+  "herramienta": "image_gen integrada",
+  "archivo": "06-cabeza-y-patitas.png",
+  "paleta": {
+    "amarillo": "#F2C94C",
+    "verdeHoja": "#76B947",
+    "verdeBosque": "#2F6B3C",
+    "marron": "#5C3A21"
+  },
+  "concepto": "Cabeza de perro sin cuerpo, degradado amarillo-verde, orejas marrones; patitas sobre P y M y huella como punto de la i.",
+  "prompt": "Use case: logo-brand. EDIT and substantially refine the attached PetMin logo concept according to the user's latest direction. Keep its YELLOW, GREEN, BROWN palette and smooth gradients, but show ONLY THE DOG'S HEAD as the main logo symbol. No seated body, no torso, no legs, no tail, no chest. Create one clean charming compact dog HEAD with floppy ears, softly rounded snout and a small warm dark-brown nose, friendly minimal eyes and a gentle smile. Prefer a front-facing head with a slight three-quarter tilt, iconic and simple, not a realistic illustration. Head has an elegant golden yellow #F2C94C to leaf green #76B947 to forest green #2F6B3C gradient, with earthy brown #5C3A21 floppy ears. Soft sophisticated gradients INSIDE crisp shapes, no outer glow or blur. Below the head, exact highly legible wordmark 'PetMin', capital P and M, using CUSTOM rounded playful pet-themed lettering. Make the letters relate organically to pets: turn the dot of the lowercase i into one small clearly drawn FOUR-TOED PAW PRINT; add two small puppy FRONT PAWS resting over the upper edges of the capital P and capital M as if the puppy is playfully holding the wordmark. These paws belong to the lettering decoration and must remain secondary; ONLY the head appears as the main character, no body behind it. Letter forms softly rounded with subtle paw-pad-like terminals, brown 'Pet' and deep-green 'Min', clean spacing, never obscure the letters or replace the name with pictograms. Two decorative paws should be simple warm yellow/brown shapes with a few small toe marks, not an extra animal. Avoid paw clutter: one paw-print dot above i and the two small paws resting on P/M are enough. Create a SINGLE primary centered logo on a plain WHITE square artboard with generous white margins: dog head on top, wordmark beneath, tight cohesive vertical spacing. Do NOT reproduce the previous multi-panel brand board, NO headings, NO color swatch rows, NO secondary variants, NO extra text, NO slogan, NO books, no cats, no full-body dog, no realistic fur, no 3D, no drop shadow. Professional vector-like app logo with intentional geometry, readable at small sizes, welcoming and playful for an educational app for children and families.",
+  "verificacion": "Revisión visual: cabeza sin cuerpo, texto PetMin legible, dos patitas y huella integradas, colores y degradados conservados. PNG conceptual; sin cambios de código ni pruebas de compilación necesarias."
+}

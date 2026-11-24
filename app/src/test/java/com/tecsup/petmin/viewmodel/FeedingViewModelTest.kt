@@ -300,6 +300,54 @@ class FeedingViewModelTest {
         viewModel.updatePlanMeal(draftId) { copy(name = name, time = time, amountGrams = grams) }
     }
 
+    @Test fun visualPlanSavesTheChosenLevelWithoutCreatingAWeight() = runTest {
+        dao = ScheduleDao()
+        scheduler = FakeReminderScheduler(canSchedule = true)
+        val vm = viewModel()
+        vm.beginMealPlan()
+        vm.customizeMealPlan()
+        val draft = vm.uiState.value.planMeals.single()
+        vm.updatePlanMeal(draft.draftId) { copy(time = "12:00", portionLevel = 63, notificationLeadMinutes = 45) }
+        vm.saveMealPlan()
+        advanceUntilIdle()
+        val saved = dao.schedules.value.single()
+        assertEquals(63, saved.portionLevel)
+        assertEquals(45, saved.notificationLeadMinutes)
+        assertEquals(null, saved.amountGrams)
+        vm.beginEditing(saved)
+        assertEquals(63, vm.uiState.value.portionLevel)
+        assertEquals(45, vm.uiState.value.notificationLeadMinutes)
+        vm.updateChallengeAdvance(15)
+        vm.updatePortion(28)
+        vm.saveSchedule()
+        advanceUntilIdle()
+        assertEquals(28, dao.schedules.value.single().portionLevel)
+        assertEquals(15, dao.schedules.value.single().notificationLeadMinutes)
+        assertEquals(null, dao.schedules.value.single().amountGrams)
+    }
+
+    @Test fun notificationResolutionChecksTheLatestStoredWindowAndIdentity() = runTest {
+        dao = ScheduleDao()
+        scheduler = FakeReminderScheduler(canSchedule = true)
+        val vm = viewModel()
+        val calendar = java.util.Calendar.getInstance().apply {
+            add(java.util.Calendar.MINUTE, 45)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        val at = calendar.timeInMillis
+        val day = com.tecsup.petmin.data.FeedingCalendarPlanner.localDateEpochDay(at)
+        val saved = FeedingScheduleEntity(id = 1, timeMinutes = calendar.get(java.util.Calendar.HOUR_OF_DAY) * 60 + calendar.get(java.util.Calendar.MINUTE),
+            amountGrams = null, portionLevel = 50, notificationLeadMinutes = 60, isOneTime = true, startDateEpochDay = day)
+        dao.schedules.value = listOf(saved)
+        assertEquals(at, vm.challengeFor(1, at)!!.scheduledAtEpochMillis)
+        assertEquals(null, vm.challengeFor(2, at))
+        dao.schedules.value = listOf(saved.copy(notificationLeadMinutes = 15))
+        assertEquals(null, vm.challengeFor(1, at))
+        dao.schedules.value = listOf(saved.copy(isActive = false))
+        assertEquals(null, vm.challengeFor(1, at))
+    }
+
     private fun viewModel() = FeedingViewModel(PetMinRepository(ProfileDao(), dao), scheduler)
 
     private class FakeReminderScheduler(private val canSchedule: Boolean) : FeedingReminderScheduler {

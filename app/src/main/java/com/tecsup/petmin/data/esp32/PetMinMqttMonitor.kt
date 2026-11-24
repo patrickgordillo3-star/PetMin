@@ -10,6 +10,7 @@ import org.eclipse.paho.client.mqttv3.*
 import org.eclipse.paho.client.mqttv3.persist.MemoryPersistence
 import org.json.JSONObject
 import java.util.UUID
+import com.tecsup.petmin.data.VisualPortion
 
 data class PetMinMqttState(
     val brokerConnected: Boolean = false,
@@ -21,11 +22,19 @@ data class PetMinMqttState(
     val lastReceivedAt: Long? = null,
     val servoEnabled: Boolean = false,
     val deviceSession: String? = null,
-    val error: String? = null
+    val error: String? = null,
+    val supportsTimedOpen: Boolean = false,
+    val maxOpenMs: Int? = null,
+    val supportsScheduledFeeding: Boolean = false,
+    val scheduleVersion: String? = null,
+    val lastAutoAt: Long? = null,
+    val lastAutoStatus: String? = null
 ) {
     fun canControl(now: Long): Boolean = brokerConnected && subscriptionsReady && availability == "online" &&
         servoEnabled && !deviceSession.isNullOrBlank() &&
         lastReceivedAt?.let { now - it in 0..65_000 } == true
+
+    fun canControlPortion(now: Long): Boolean = canControl(now) && supportsTimedOpen && maxOpenMs?.let { it in 1..3_000 } == true
 }
 
 interface MqttRepository {
@@ -34,6 +43,10 @@ interface MqttRepository {
     suspend fun restore() = Unit
     suspend fun connect(password: String)
     suspend fun command(id: String, action: String)
+    suspend fun openPortion(id: String, level: Int): Unit =
+        throw UnsupportedOperationException("El transporte no soporta porciones visuales.")
+    suspend fun configureSchedules(id: String, plan: AutomaticFeedingPlan): Unit =
+        throw UnsupportedOperationException("Actualiza el firmware para programar horarios.")
     suspend fun disconnect()
     suspend fun close() = disconnect()
 }
@@ -64,7 +77,8 @@ class PetMinMqttMonitor(private val credentials: MqttCredentialStore? = null) : 
             override fun connectComplete(reconnect: Boolean, serverURI: String) {
                 if (client !== mqtt) return
                 _state.update { it.copy(brokerConnected = true, subscriptionsReady = false, availability = "Sin confirmar",
-                    lastReceivedAt = null, servoEnabled = false, deviceSession = null, error = null) }
+                    lastReceivedAt = null, servoEnabled = false, deviceSession = null, error = null,
+                    supportsTimedOpen = false, maxOpenMs = null, supportsScheduledFeeding = false, scheduleVersion = null, lastAutoAt = null, lastAutoStatus = null) }
                 try {
                     val topics = listOf("$base/availability", "$base/state", "$base/ack")
                     mqtt.subscribe(topics.toTypedArray(),
@@ -86,7 +100,7 @@ class PetMinMqttMonitor(private val credentials: MqttCredentialStore? = null) : 
             override fun connectionLost(cause: Throwable?) {
                 if (client !== mqtt) return
                 _state.update { it.copy(brokerConnected = false, subscriptionsReady = false, availability = "Sin confirmar",
-                    lastReceivedAt = null, servoEnabled = false, deviceSession = null,
+                    lastReceivedAt = null, servoEnabled = false, deviceSession = null, supportsTimedOpen = false, maxOpenMs = null, supportsScheduledFeeding = false, scheduleVersion = null, lastAutoAt = null, lastAutoStatus = null,
                     error = "Conexión perdida. Reconectando automáticamente…") }
             }
             override fun messageArrived(topic: String, message: MqttMessage) {
@@ -105,7 +119,13 @@ class PetMinMqttMonitor(private val credentials: MqttCredentialStore? = null) : 
                             uptimeSeconds = json.getLong("uptimeSeconds"),
                             lastReceivedAt = System.currentTimeMillis(),
                             servoEnabled = json.optBoolean("servoEnabled", false),
-                            deviceSession = json.optString("sessionId").takeIf(String::isNotBlank), error = null) }
+                            deviceSession = json.optString("sessionId").takeIf(String::isNotBlank), error = null,
+                            supportsTimedOpen = json.optBoolean("supportsTimedOpen", false),
+                            maxOpenMs = json.optInt("maxOpenMs", 0).takeIf { limit -> limit in 1..3_000 },
+                            supportsScheduledFeeding = json.optBoolean("supportsScheduledFeeding", false),
+                            scheduleVersion = json.optString("scheduleVersion").takeIf { v -> v.matches(Regex("[a-f0-9]{64}")) },
+                            lastAutoAt = json.optLong("lastAutoAt", 0).takeIf { at -> at > 0 },
+                            lastAutoStatus = json.optString("lastAutoStatus").takeIf { status -> status in listOf("applied", "skipped", "unknown") }) }
                     } else if (topic == "$base/ack" && !message.isRetained &&
                         json.optString("sessionId") == state.value.deviceSession) {
                         _acknowledgement.value = ServoAcknowledgement(json.getString("id"),
@@ -139,13 +159,37 @@ class PetMinMqttMonitor(private val credentials: MqttCredentialStore? = null) : 
         }
     }
 
-    override suspend fun command(id: String, action: String): Unit = withContext(Dispatchers.IO) {
+    override suspend fun command(id: String, action: String): Unit = publishCommand(id, action, null)
+
+    override suspend fun openPortion(id: String, level: Int) {
+        val device = state.value
+        check(device.canControlPortion(System.currentTimeMillis())) { "El ESP32 no confirmó soporte para porciones visuales. Actualiza el firmware y espera su telemetría." }
+        publishCommand(id, "open", VisualPortion.durationMillis(level, checkNotNull(device.maxOpenMs)))
+    }
+
+    override suspend fun configureSchedules(id: String, plan: AutomaticFeedingPlan): Unit = withContext(Dispatchers.IO) {
+        val device = state.value
+        check(device.canControlPortion(System.currentTimeMillis()) && device.supportsScheduledFeeding) { "ESP32 sin capacidad de programación confirmada." }
+        val rules = org.json.JSONArray()
+        plan.rules.forEach { rule -> rules.put(JSONObject().put("id", rule.id).put("minute", rule.minute)
+            .put("days", rule.days).put("firstDay", rule.firstDay).put("lastDay", rule.lastDay).put("durationMs", rule.durationMs)) }
+        val command = JSONObject().put("id", id).put("action", "configureSchedule")
+            .put("sessionId", device.deviceSession).put("expiresAt", System.currentTimeMillis() / 1000 + 10)
+            .put("version", plan.version).put("offsetSeconds", plan.offsetSeconds).put("rules", rules)
+        checkNotNull(client).publish("$base/command", command.toString().toByteArray(Charsets.UTF_8), 0, false).waitForCompletion(5_000)
+    }
+
+    private suspend fun publishCommand(id: String, action: String, openDurationMs: Int?): Unit = withContext(Dispatchers.IO) {
         require(action == "open" || action == "close")
         check(state.value.canControl(System.currentTimeMillis())) { "ESP32 sin confirmación reciente o servo deshabilitado" }
+        if (openDurationMs != null) {
+            check(state.value.canControlPortion(System.currentTimeMillis()) && openDurationMs <= checkNotNull(state.value.maxOpenMs))
+        }
         val mqtt = checkNotNull(client)
         val json = JSONObject().put("id", id).put("action", action)
             .put("sessionId", state.value.deviceSession)
             .put("expiresAt", System.currentTimeMillis() / 1000 + 10)
+        openDurationMs?.let { json.put("openDurationMs", it) }
         // Nunca retener ni reenviar automáticamente una orden física.
         mqtt.publish("$base/command", json.toString().toByteArray(Charsets.UTF_8), 0, false)
             .waitForCompletion(5_000)

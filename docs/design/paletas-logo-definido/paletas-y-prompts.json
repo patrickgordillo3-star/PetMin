@@ -1,0 +1,47 @@
+{
+  "estado": "Diseño de logo definido por el usuario; se exploran exclusivamente paletas de color.",
+  "herramienta": "image_gen integrada",
+  "base": "00-original-amarillo-verde-marron.png",
+  "variantes": [
+    {
+      "archivo": "01-azul-cian.png",
+      "nombre": "Azul y cian",
+      "hex": [
+        "#70D6FF",
+        "#19A9D6",
+        "#2166CE",
+        "#142B50"
+      ],
+      "prompt": "PRECISE COLOR-ONLY EDIT of the attached APPROVED FINAL PetMin logo. The logo design is LOCKED: preserve EXACTLY the dog-head profile silhouette, its upward-right direction, the long floppy ear, curved white ear separation, all outer and inner contours, sizes, canvas, white background, whitespace, positions, typography, letter spacing, wordmark 'PetMin', and small four-toed paw-print dot over the i. Do not redesign, reshape, add elements or restore yellow paws over P or M. Change ONLY the palette as follows: head smooth gradient from light sky blue #70D6FF at the top through cyan #19A9D6 in the middle to royal blue #2166CE at the lower edge; ear gradient in deep navy #142B50 to dark blue #204A78. Word 'Pet' deep navy #142B50, word 'Min' royal blue #2166CE, paw-print dot cyan #19A9D6. Retain the same subtle smooth shading quality, crisp edges, flat white background. No headings, no swatches, no extra text, no shadows, no texture. One logo only, visually identical geometry to source. This is color trial 1, BLUE AND CYAN."
+    },
+    {
+      "archivo": "02-petroleo-cobre.png",
+      "nombre": "Verde petróleo y cobre",
+      "hex": [
+        "#B8D8BA",
+        "#3D9B8F",
+        "#145A60",
+        "#C48653",
+        "#8A4F35",
+        "#70432F"
+      ],
+      "prompt": "PRECISE COLOR-ONLY EDIT of the attached APPROVED FINAL PetMin logo. Its design is LOCKED. Preserve EXACTLY the dog-head profile silhouette, upward-right direction, long floppy ear and its white curved separation, every contour, proportions, positions, size, original canvas, white background, original wordmark 'PetMin', rounded type, kerning, and four-toed paw-print dot above i. Do not redesign any shapes. Do not add paws above P or M. Change ONLY colors to a restrained TEAL AND COPPER palette. Head uses smooth gradient from pale sage #B8D8BA at top, to jade green #3D9B8F in the middle, to deep petrol teal #145A60 at base. Ear uses warm copper gradient #C48653 to deep terracotta-brown #8A4F35. Word 'Pet' deep warm brown #70432F, word 'Min' deep petrol teal #145A60, paw-print dot jade #3D9B8F. Smooth intentional gradients and crisp edges, no muddy colors, no shadow, no texture, no glow. Keep the identical artwork on the same white background, no heading, swatches, added text or additional graphics. Single recolored logo only."
+    },
+    {
+      "archivo": "03-ciruela-dorado.png",
+      "nombre": "Ciruela y dorado",
+      "hex": [
+        "#D6C4EB",
+        "#9866B4",
+        "#633D78",
+        "#F2CB67",
+        "#A56B29",
+        "#4A2C59",
+        "#78458D",
+        "#C18A32"
+      ],
+      "prompt": "PRECISE COLOR-ONLY EDIT of the attached approved PetMin logo. DESIGN IS FINAL AND LOCKED: preserve EXACTLY the existing dog-head profile contours, upward-right snout, long floppy ear, white curved separation, composition, proportions, wordmark 'PetMin', rounded type shapes, kerning, small four-toed paw-print dot over lowercase i, white canvas and all margins. Do not reshape, redraw, redesign, move or add any elements. NO decorative paws on P or M. Only change colors to PLUM AND GOLD: dog head smooth gradient from pale lavender #D6C4EB at the top into medium violet #9866B4 at the middle and deep plum #633D78 near the bottom; floppy ear smooth warm-gold gradient #F2CB67 into amber-brown #A56B29. 'Pet' dark plum #4A2C59, 'Min' medium-deep plum #78458D, paw-print dot golden amber #C18A32, dark enough to be clearly seen on white. Preserve crisp edges and elegant internal gradients, no glow, blur, texture, shadows or extra graphics. Single primary logo on identical white background. No headings, swatches or extra text. This is purely a new color trial of the existing design."
+    }
+  ],
+  "verificacion": "Revisión visual de las tres variantes: composición, perfil, letras y huella conservados visualmente. Son ediciones generadas, no una garantía de coincidencia geométrica píxel a píxel. No se modificó código ni se requieren pruebas de compilación."
+}

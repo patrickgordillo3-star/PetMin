@@ -68,7 +68,7 @@ class MqttViewModel(internal val repository: MqttRepository) : ViewModel() {
     }
 
     /** Únicamente invocado por la confirmación manual en Configuración. */
-    fun openDispenserForTest(authorizedByAdult: Boolean, mealBusy: Boolean = false) {
+    fun openDispenserForTest(authorizedByAdult: Boolean, mealBusy: Boolean = false, portionLevel: Int? = null) {
         if (_controls.value.busy) return
         if (!authorizedByAdult) {
             _controls.update { it.copy(testNotice = "Confirma la prueba física antes de abrir el dispensador.") }
@@ -82,18 +82,23 @@ class MqttViewModel(internal val repository: MqttRepository) : ViewModel() {
             _controls.update { it.copy(testNotice = "No se puede probar: se requiere MQTT, ESP32 online y telemetría reciente con servo habilitado.") }
             return
         }
+        if (portionLevel != null && (!com.tecsup.petmin.data.VisualPortion.isValid(portionLevel) || !state.value.canControlPortion(System.currentTimeMillis()))) {
+            _controls.update { it.copy(testNotice = "El ESP32 no confirmó soporte para porciones visuales. Actualiza el firmware; no se envió ninguna orden.") }
+            return
+        }
         _controls.update { it.copy(busy = true, testInProgress = true, testNotice = "Enviando prueba al ESP32…") }
         viewModelScope.launch {
             val id = UUID.randomUUID().toString()
             try {
-                repository.command(id, "open")
+                if (portionLevel != null) repository.openPortion(id, portionLevel)
+                else repository.command(id, "open")
                 _controls.update { it.copy(testNotice = "Prueba enviada. Esperando confirmación del ESP32…") }
                 val ack = withTimeoutOrNull(10_000) {
                     repository.acknowledgement.first { it?.id == id && it.action == "open" }
                 }
                 _controls.update { it.copy(testNotice = when {
                     ack == null -> "Prueba sin confirmación. Resultado desconocido; la orden no se repetirá automáticamente."
-                    ack.applied -> "El ESP32 confirmó la orden de apertura de prueba. El firmware cierra a los 3 segundos; no se midió alimento entregado."
+                    ack.applied -> "El ESP32 confirmó la orden de apertura de prueba. El firmware realiza el cierre automático; no se midió alimento entregado."
                     else -> "El ESP32 rechazó la apertura de prueba."
                 }) }
             } catch (e: CancellationException) { throw e }

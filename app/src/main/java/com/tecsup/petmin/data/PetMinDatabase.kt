@@ -11,7 +11,7 @@ import com.tecsup.petmin.data.dispenser.DispenserConfigEntity
 
 @Database(
     entities = [PetProfileEntity::class, FeedingScheduleEntity::class, DispenserConfigEntity::class, FeedingOccurrenceEntity::class],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 abstract class PetMinDatabase : RoomDatabase() {
@@ -72,6 +72,21 @@ abstract class PetMinDatabase : RoomDatabase() {
             }
         }
 
+        /** Preserve legacy gram records while allowing visual portions without fictitious weights. */
+        val MIGRATION_7_8: Migration = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE `feeding_schedules_v8` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `timeMinutes` INTEGER NOT NULL, `amountGrams` INTEGER, `isActive` INTEGER NOT NULL DEFAULT 1, `petId` INTEGER, `notificationLeadMinutes` INTEGER NOT NULL DEFAULT 30, `createdAtEpochMillis` INTEGER NOT NULL DEFAULT 0, `updatedAtEpochMillis` INTEGER NOT NULL DEFAULT 0, `name` TEXT NOT NULL DEFAULT 'Comida', `daysOfWeekMask` INTEGER NOT NULL DEFAULT 127, `startDateEpochDay` INTEGER, `endDateEpochDay` INTEGER, `isOneTime` INTEGER NOT NULL DEFAULT 0, `portionLevel` INTEGER)")
+                db.execSQL("INSERT INTO `feeding_schedules_v8` (`id`, `timeMinutes`, `amountGrams`, `isActive`, `petId`, `notificationLeadMinutes`, `createdAtEpochMillis`, `updatedAtEpochMillis`, `name`, `daysOfWeekMask`, `startDateEpochDay`, `endDateEpochDay`, `isOneTime`) SELECT `id`, `timeMinutes`, `amountGrams`, `isActive`, `petId`, `notificationLeadMinutes`, `createdAtEpochMillis`, `updatedAtEpochMillis`, `name`, `daysOfWeekMask`, `startDateEpochDay`, `endDateEpochDay`, `isOneTime` FROM `feeding_schedules`")
+                db.execSQL("DROP TABLE `feeding_schedules`")
+                db.execSQL("ALTER TABLE `feeding_schedules_v8` RENAME TO `feeding_schedules`")
+                db.execSQL("CREATE TABLE `feeding_occurrences_v8` (`occurrenceId` TEXT NOT NULL, `scheduleId` INTEGER NOT NULL, `scheduledAtEpochMillis` INTEGER NOT NULL, `amountGrams` INTEGER, `feedingStatus` TEXT NOT NULL, `missionStatus` TEXT NOT NULL, `questionCount` INTEGER NOT NULL, `correctAnswers` INTEGER NOT NULL, `completedAtEpochMillis` INTEGER, `pointsAwarded` INTEGER NOT NULL, `updatedAtEpochMillis` INTEGER NOT NULL, `portionLevel` INTEGER, PRIMARY KEY(`occurrenceId`))")
+                db.execSQL("INSERT INTO `feeding_occurrences_v8` (`occurrenceId`, `scheduleId`, `scheduledAtEpochMillis`, `amountGrams`, `feedingStatus`, `missionStatus`, `questionCount`, `correctAnswers`, `completedAtEpochMillis`, `pointsAwarded`, `updatedAtEpochMillis`) SELECT `occurrenceId`, `scheduleId`, `scheduledAtEpochMillis`, `amountGrams`, `feedingStatus`, `missionStatus`, `questionCount`, `correctAnswers`, `completedAtEpochMillis`, `pointsAwarded`, `updatedAtEpochMillis` FROM `feeding_occurrences`")
+                db.execSQL("DROP TABLE `feeding_occurrences`")
+                db.execSQL("ALTER TABLE `feeding_occurrences_v8` RENAME TO `feeding_occurrences`")
+                db.execSQL("CREATE UNIQUE INDEX `index_feeding_occurrences_scheduleId_scheduledAtEpochMillis` ON `feeding_occurrences` (`scheduleId`, `scheduledAtEpochMillis`)")
+            }
+        }
+
         @Volatile
         private var instance: PetMinDatabase? = null
 
@@ -80,7 +95,7 @@ abstract class PetMinDatabase : RoomDatabase() {
                 context.applicationContext,
                 PetMinDatabase::class.java,
                 "petmin.db"
-            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7).build().also { instance = it }
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8).build().also { instance = it }
         }
     }
 }

@@ -44,13 +44,13 @@ class PetMinReminderScheduler(private val context: Context) : FeedingReminderSch
     private fun canPostNotifications(): Boolean = NotificationManagerCompat.from(context).areNotificationsEnabled() &&
         (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
 
-    private fun alarmPendingIntent(scheduleId: Long, mealAt: Long, amount: Int): PendingIntent {
+    private fun alarmPendingIntent(scheduleId: Long, mealAt: Long, amount: Int?): PendingIntent {
         val intent = Intent(context, FeedingReminderReceiver::class.java).apply {
             action = ACTION_FEEDING_REMINDER
             data = android.net.Uri.parse("petmin://feeding-reminder/$scheduleId")
             putExtra(EXTRA_SCHEDULE_ID, scheduleId)
             putExtra(EXTRA_SCHEDULED_AT, mealAt)
-            putExtra(EXTRA_AMOUNT_GRAMS, amount)
+            amount?.let { putExtra(EXTRA_AMOUNT_GRAMS, it) }
         }
         return PendingIntent.getBroadcast(context, scheduleId.toInt(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
@@ -72,8 +72,7 @@ class FeedingReminderReceiver : android.content.BroadcastReceiver() {
         if (intent.action != PetMinReminderScheduler.ACTION_FEEDING_REMINDER) return
         val scheduleId = intent.getLongExtra(PetMinReminderScheduler.EXTRA_SCHEDULE_ID, -1L)
         val scheduledAt = intent.getLongExtra(PetMinReminderScheduler.EXTRA_SCHEDULED_AT, -1L)
-        val amount = intent.getIntExtra(PetMinReminderScheduler.EXTRA_AMOUNT_GRAMS, 0)
-        if (scheduleId < 0L || scheduledAt < 0L || amount <= 0) return
+        if (scheduleId < 0L || scheduledAt < 0L) return
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
@@ -103,20 +102,20 @@ class FeedingReminderReceiver : android.content.BroadcastReceiver() {
         }
     }
 
-    private fun showNotification(context: Context, scheduleId: Long, scheduledAt: Long, amount: Int, now: Long) {
+    private fun showNotification(context: Context, scheduleId: Long, scheduledAt: Long, amount: Int?, now: Long) {
         val manager = context.getSystemService(android.app.NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26) {
             manager.createNotificationChannel(android.app.NotificationChannel(
                 PetMinReminderScheduler.CHANNEL_ID,
                 "Misiones de alimentación",
                 android.app.NotificationManager.IMPORTANCE_DEFAULT
-            ).apply { description = "Avisos 30 minutos antes de los desafíos de alimentación" })
+            ).apply { description = "Avisos al habilitar los retos, según la anticipación elegida" })
         }
         val launch = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra(PetMinReminderScheduler.EXTRA_MISSION_ID, "${scheduleId}_$scheduledAt")
             putExtra(PetMinReminderScheduler.EXTRA_MISSION_SCHEDULED_AT, scheduledAt)
-            putExtra(PetMinReminderScheduler.EXTRA_MISSION_AMOUNT_GRAMS, amount)
+            amount?.let { putExtra(PetMinReminderScheduler.EXTRA_MISSION_AMOUNT_GRAMS, it) }
             putExtra(PetMinReminderScheduler.EXTRA_SCHEDULE_ID, scheduleId)
         }
         val occurrenceId = FeedingOccurrenceEntity.idFor(scheduleId, scheduledAt)
@@ -126,10 +125,10 @@ class FeedingReminderReceiver : android.content.BroadcastReceiver() {
         val upcoming = now < scheduledAt
         val notification = NotificationCompat.Builder(context, PetMinReminderScheduler.CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification_petmin)
-            .setContentTitle(if (upcoming) "¡Se acerca tu desafío!" else "¡Hay un reto listo!")
-            .setContentText(if (upcoming) "Tu desafío está programado para el $time." else "Llegó el horario de tu desafío del $time.")
+            .setContentTitle(if (upcoming) "¡Tu reto ya está listo!" else "¡Hay un reto listo!")
+            .setContentText(if (upcoming) "Ya puedes hacer el reto. La comida está programada para el $time." else "Llegó el horario de tu desafío del $time.")
             .setStyle(NotificationCompat.BigTextStyle().bigText(
-                if (upcoming) "Tu desafío está programado para el $time. Prepárate con tu familia; podrás comenzarlo cuando llegue su hora."
+                if (upcoming) "Ya puedes hacer el reto. La comida está programada para el $time. Ábrelo y aprende con tu familia. El juego no adelanta la apertura del dispensador."
                 else "Abre PetMin y toca el botón «¡Reto listo!» para comenzar las preguntas con tu familia."
             ))
             .setOnlyAlertOnce(true)

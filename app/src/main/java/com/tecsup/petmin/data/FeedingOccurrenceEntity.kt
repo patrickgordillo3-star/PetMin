@@ -10,14 +10,15 @@ data class FeedingOccurrenceEntity(
     @PrimaryKey val occurrenceId: String,
     val scheduleId: Long,
     val scheduledAtEpochMillis: Long,
-    val amountGrams: Int,
+    val amountGrams: Int?,
     val feedingStatus: String = "PLANNED",
     val missionStatus: String = "PENDING",
     val questionCount: Int = 5,
     val correctAnswers: Int = 0,
     val completedAtEpochMillis: Long? = null,
     val pointsAwarded: Int = 0,
-    val updatedAtEpochMillis: Long = System.currentTimeMillis()
+    val updatedAtEpochMillis: Long = System.currentTimeMillis(),
+    val portionLevel: Int? = null
 ) {
     companion object {
         /** One identity per routine and local calendar date, even if an alarm is delivered twice. */

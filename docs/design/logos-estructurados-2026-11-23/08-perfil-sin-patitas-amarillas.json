@@ -1,0 +1,7 @@
+{
+  "archivo": "08-perfil-sin-patitas-amarillas.png",
+  "herramienta": "image_gen integrada",
+  "cambio": "Eliminar las patitas amarillas sobre P y M; conservar la huella verde en la i y el resto del logo.",
+  "prompt": "Edit the attached PetMin logo with ONE precise change only: REMOVE the TWO small yellow puppy paws resting over the capital P and capital M, including all their brown toe marks and any brown underside belonging to these paws. Restore the clean uninterrupted original rounded top contours of the brown P and green M underneath the removed paws, and fill the former paw areas above the letters with the same plain white background. Preserve EVERYTHING ELSE: the exact dog-head side-profile shape, its brown floppy ear and curved white ear separation, yellow-to-green gradients, size and placement, the exact text 'PetMin', the rounded typography, brown 'Pet', green 'Min', and especially KEEP the small GREEN PAW PRINT that serves as the dot of the lowercase i. Do not remove or change the green paw-print dot. Keep the canvas dimensions, margins, white background, composition and proportions unchanged. No new elements, no redesign, no extra text. Result: identical logo without the two yellow paws on P and M.",
+  "verificacion": "Revisión visual completada; sin patitas amarillas y con huella verde conservada. Sin cambios de código ni pruebas necesarias."
+}

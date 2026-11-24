@@ -24,6 +24,8 @@ data class FeedingUiState(
     val name: String = "Comida",
     val time: String = "",
     val amountGrams: String = "",
+    val portionLevel: Int? = null,
+    val notificationLeadMinutes: Int = 30,
     val selectedWeekdays: Set<Int> = setOf(FeedingCalendarPlanner.isoWeekday(FeedingCalendarPlanner.today())),
     val selectedDateEpochDay: Long = FeedingCalendarPlanner.today(),
     val displayedMonthEpochDay: Long = FeedingCalendarPlanner.startOfMonth(FeedingCalendarPlanner.today()),
@@ -52,6 +54,8 @@ data class FeedingPlanMealDraft(
     val name: String,
     val time: String = "",
     val amountGrams: String = "",
+    val portionLevel: Int? = null,
+    val notificationLeadMinutes: Int = 30,
     val isOneTime: Boolean = false,
     val daysOfWeekMask: Int = DayOfWeekMask.ALL_DAYS,
     val startDateEpochDay: Long? = null,
@@ -91,10 +95,14 @@ class FeedingViewModel(
         )
     }
 
+    suspend fun challengeFor(scheduleId: Long, scheduledAt: Long, now: Long = System.currentTimeMillis()): com.tecsup.petmin.data.ScheduledMeal? =
+        com.tecsup.petmin.data.MealMissionPolicy.challengeMeals(repository.observeFeedingSchedules().first(), now)
+            .firstOrNull { it.schedule.id == scheduleId && it.scheduledAtEpochMillis == scheduledAt }
+
     fun dueMeal(now: Long = System.currentTimeMillis()): com.tecsup.petmin.data.ScheduledMeal? {
         val state = _uiState.value
         if (state.isLoading) return null
-        return com.tecsup.petmin.data.MealMissionPolicy.dueMeals(state.schedules, now).firstOrNull { meal ->
+        return com.tecsup.petmin.data.MealMissionPolicy.challengeMeals(state.schedules, now).firstOrNull { meal ->
             state.missionHistory.none { it.occurrenceId == FeedingOccurrenceEntity.idFor(meal.schedule.id, meal.scheduledAtEpochMillis) && it.missionStatus == "COMPLETED" }
         }
     }
@@ -169,6 +177,10 @@ class FeedingViewModel(
         }
         val validated = mutableListOf<Pair<FeedingPlanMealDraft, FeedingScheduleEntity>>()
         current.planMeals.forEach { draft ->
+            if (draft.notificationLeadMinutes !in 0..1440) {
+                _uiState.value = current.copy(planErrorMessage = "La anticipación debe estar entre 0 y 1440 minutos.")
+                return
+            }
             val weekdays = if (draft.isOneTime) {
                 draft.startDateEpochDay?.let { DayOfWeekMask.fromDays(setOf(FeedingCalendarPlanner.isoWeekday(it))) } ?: DayOfWeekMask.ALL_DAYS
             } else draft.daysOfWeekMask
@@ -180,7 +192,7 @@ class FeedingViewModel(
                 _uiState.value = current.copy(planErrorMessage = "La fecha de fin debe ser igual o posterior al inicio de ${draft.name.lowercase()}.")
                 return
             }
-            when (val result = FeedingScheduleValidator.validate(draft.name, draft.time, draft.amountGrams, weekdays)) {
+            when (val result = FeedingScheduleValidator.validate(draft.name, draft.time, draft.amountGrams, weekdays, draft.portionLevel)) {
                 is FeedingScheduleValidation.Invalid -> {
                     _uiState.value = current.copy(planErrorMessage = "${draft.name}: ${result.message}")
                     return
@@ -190,6 +202,8 @@ class FeedingViewModel(
                     val schedule = (previous ?: FeedingScheduleEntity(timeMinutes = result.timeMinutes, amountGrams = result.amountGrams)).copy(
                         timeMinutes = result.timeMinutes,
                         amountGrams = result.amountGrams,
+                        portionLevel = result.portionLevel,
+                        notificationLeadMinutes = draft.notificationLeadMinutes,
                         name = result.name,
                         isActive = draft.isActive,
                         daysOfWeekMask = result.daysOfWeekMask,
@@ -247,7 +261,9 @@ class FeedingViewModel(
         scheduleId = schedule.id,
         name = schedule.name,
         time = "%02d:%02d".format(schedule.timeMinutes / 60, schedule.timeMinutes % 60),
-        amountGrams = schedule.amountGrams.toString(),
+        amountGrams = schedule.amountGrams?.toString().orEmpty(),
+        portionLevel = schedule.portionLevel,
+        notificationLeadMinutes = schedule.notificationLeadMinutes,
         isOneTime = schedule.isOneTime,
         daysOfWeekMask = schedule.daysOfWeekMask,
         startDateEpochDay = schedule.startDateEpochDay,
@@ -288,7 +304,11 @@ class FeedingViewModel(
 
     fun updateName(value: String) = updateDraft { copy(name = value, errorMessage = null, noticeMessage = null) }
     fun updateTime(value: String) = updateDraft { copy(time = value, errorMessage = null, noticeMessage = null) }
-    fun updateAmount(value: String) = updateDraft { copy(amountGrams = value, errorMessage = null, noticeMessage = null) }
+    fun updateAmount(value: String) = updateDraft { copy(amountGrams = value, portionLevel = null, errorMessage = null, noticeMessage = null) }
+    fun updateChallengeAdvance(value: Int) {
+        if (value in 0..1440) updateDraft { copy(notificationLeadMinutes = value, errorMessage = null) }
+    }
+    fun updatePortion(value: Int) = updateDraft { copy(portionLevel = value, amountGrams = "", errorMessage = null, noticeMessage = null) }
     fun selectCalendarDate(epochDay: Long) {
         _uiState.value = _uiState.value.copy(selectedDateEpochDay = epochDay, displayedMonthEpochDay = FeedingCalendarPlanner.startOfMonth(epochDay))
     }
@@ -302,7 +322,7 @@ class FeedingViewModel(
     fun beginNewSchedule() {
         val selectedDate = _uiState.value.selectedDateEpochDay
         _uiState.value = _uiState.value.copy(
-            name = "Comida", time = "", amountGrams = "", selectedWeekdays = setOf(FeedingCalendarPlanner.isoWeekday(selectedDate)),
+            name = "Comida", time = "", amountGrams = "", portionLevel = null, notificationLeadMinutes = 30, selectedWeekdays = setOf(FeedingCalendarPlanner.isoWeekday(selectedDate)),
             draftDateEpochDay = selectedDate, endDateEpochDay = null, isOneTime = false, draftIsActive = true,
             editingId = null, isFormOpen = true, errorMessage = null, noticeMessage = null
         )
@@ -326,7 +346,9 @@ class FeedingViewModel(
         _uiState.value = _uiState.value.copy(
             time = "%02d:%02d".format(hours, minutes),
             name = schedule.name,
-            amountGrams = schedule.amountGrams.toString(),
+            amountGrams = schedule.amountGrams?.toString().orEmpty(),
+            portionLevel = schedule.portionLevel,
+            notificationLeadMinutes = schedule.notificationLeadMinutes,
             selectedWeekdays = DayOfWeekMask.toDays(schedule.daysOfWeekMask),
             draftDateEpochDay = schedule.startDateEpochDay ?: _uiState.value.selectedDateEpochDay,
             endDateEpochDay = schedule.endDateEpochDay,
@@ -341,7 +363,7 @@ class FeedingViewModel(
 
     fun cancelEditing() {
         val selectedDate = _uiState.value.selectedDateEpochDay
-        _uiState.value = _uiState.value.copy(name = "Comida", time = "", amountGrams = "", selectedWeekdays = setOf(FeedingCalendarPlanner.isoWeekday(selectedDate)), draftDateEpochDay = selectedDate, endDateEpochDay = null, isOneTime = false, draftIsActive = true, editingId = null, isFormOpen = false, errorMessage = null, noticeMessage = null)
+        _uiState.value = _uiState.value.copy(name = "Comida", time = "", amountGrams = "", portionLevel = null, notificationLeadMinutes = 30, selectedWeekdays = setOf(FeedingCalendarPlanner.isoWeekday(selectedDate)), draftDateEpochDay = selectedDate, endDateEpochDay = null, isOneTime = false, draftIsActive = true, editingId = null, isFormOpen = false, errorMessage = null, noticeMessage = null)
     }
 
     fun saveSchedule() {
@@ -352,7 +374,7 @@ class FeedingViewModel(
             return
         }
         val effectiveMask = if (current.isOneTime) DayOfWeekMask.fromDays(setOf(FeedingCalendarPlanner.isoWeekday(current.draftDateEpochDay))) else selectedMask
-        when (val validation = FeedingScheduleValidator.validate(current.name, current.time, current.amountGrams, effectiveMask)) {
+        when (val validation = FeedingScheduleValidator.validate(current.name, current.time, current.amountGrams, effectiveMask, current.portionLevel)) {
             is FeedingScheduleValidation.Invalid -> _uiState.value = current.copy(errorMessage = validation.message, noticeMessage = null)
             is FeedingScheduleValidation.Valid -> {
                 viewModelScope.launch {
@@ -362,6 +384,8 @@ class FeedingViewModel(
                         val schedule = previous?.copy(
                             timeMinutes = validation.timeMinutes,
                             amountGrams = validation.amountGrams,
+                            portionLevel = validation.portionLevel,
+                            notificationLeadMinutes = current.notificationLeadMinutes,
                             name = validation.name,
                             daysOfWeekMask = validation.daysOfWeekMask,
                             isActive = current.draftIsActive,
@@ -372,6 +396,8 @@ class FeedingViewModel(
                         ) ?: FeedingScheduleEntity(
                             timeMinutes = validation.timeMinutes,
                             amountGrams = validation.amountGrams,
+                            portionLevel = validation.portionLevel,
+                            notificationLeadMinutes = current.notificationLeadMinutes,
                             petId = petId,
                             name = validation.name,
                             daysOfWeekMask = validation.daysOfWeekMask,
@@ -387,6 +413,7 @@ class FeedingViewModel(
                             time = "",
                             name = "Comida",
                             amountGrams = "",
+                            portionLevel = null,
                             selectedWeekdays = setOf(FeedingCalendarPlanner.isoWeekday(current.selectedDateEpochDay)),
                             draftDateEpochDay = current.selectedDateEpochDay,
                             endDateEpochDay = null,
@@ -396,8 +423,8 @@ class FeedingViewModel(
                             isFormOpen = false,
                             errorMessage = null,
                             noticeMessage = if (!reminderScheduled && saved.isActive)
-                                "Rutina guardada. Activa las notificaciones para recibir el aviso educativo. No controla el dispensador."
-                            else "Rutina guardada. Los avisos se aplican a las próximas fechas de esta programación. No controla el dispensador."
+                                "Rutina guardada. Activa las notificaciones para recibir el aviso educativo. Revisa la confirmación de horarios del ESP32 en Comidas."
+                            else "Rutina guardada. Los avisos se aplican a las próximas fechas de esta programación. Revisa la confirmación de horarios del ESP32 en Comidas."
                         )
                     }.onFailure {
                         _uiState.value = _uiState.value.copy(errorMessage = "No se pudo guardar el horario.", noticeMessage = null)
@@ -413,7 +440,7 @@ class FeedingViewModel(
                 .onSuccess {
                     reminderScheduler.cancel(schedule.id)
                     if (_uiState.value.editingId == schedule.id) cancelEditing()
-                    _uiState.value = _uiState.value.copy(noticeMessage = "Horario eliminado.", errorMessage = null)
+                    _uiState.value = _uiState.value.copy(noticeMessage = "Horario eliminado en la app. Revisa la confirmación del cambio en el ESP32.", errorMessage = null)
                 }
                 .onFailure { _uiState.value = _uiState.value.copy(errorMessage = "No se pudo eliminar el horario.", noticeMessage = null) }
         }
@@ -427,7 +454,7 @@ class FeedingViewModel(
                     val scheduled = if (active) reminderScheduler.schedule(updated) else { reminderScheduler.cancel(schedule.id); true }
                     _uiState.value = _uiState.value.copy(
                         noticeMessage = when {
-                            !active -> "Rutina pausada; se canceló su aviso."
+                            !active -> "Rutina pausada en la app. Revisa la confirmación del cambio en el ESP32."
                             !scheduled -> "Rutina activada, pero el aviso requiere permiso de notificaciones."
                             else -> "Rutina activada."
                         },

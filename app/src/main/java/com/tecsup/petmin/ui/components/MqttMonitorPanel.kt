@@ -64,7 +64,7 @@ fun MqttMonitorPanel(monitor: MqttViewModel) {
             } else {
                 OutlinedButton(enabled = !controls.busy, onClick = monitor::disconnect) { Text("Desconectar") }
             }
-            Text("Al completar las cinco preguntas de la comida vigente, se solicita la apertura del servo.",
+            Text("La apertura automática sigue los horarios confirmados en el ESP32. Terminar el reto no envía una orden de apertura.",
                 style = MaterialTheme.typography.bodySmall)
             if (controls.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             controls.notice?.takeIf { it != state.error }?.let { Text(it, style = MaterialTheme.typography.bodySmall) }

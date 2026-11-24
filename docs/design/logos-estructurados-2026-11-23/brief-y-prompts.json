@@ -1,0 +1,76 @@
+{
+  "proyecto": "PetMin",
+  "fecha": "2026-11-23",
+  "metodo": "Generación de imágenes integrada (image_gen), con referencia proporcionada por el usuario",
+  "alcance": "Estudio de estructura y funcionalidades para orientar la identidad visual. No es una auditoría completa del código ni una validación del hardware.",
+  "fuentesRevisadas": [
+    "AGENTS.md",
+    "README.md",
+    "app/src/main/java/com/tecsup/petmin/MainActivity.kt",
+    "app/src/main/java/com/tecsup/petmin/ui/theme/Color.kt",
+    "app/src/main/java/com/tecsup/petmin/ui/theme/Theme.kt",
+    "app/src/main/java/com/tecsup/petmin/ui/theme/Type.kt",
+    "app/src/main/java/com/tecsup/petmin/ui/components/ChildFriendlyHero.kt",
+    "app/src/main/res/drawable/ic_petmin_logo.xml",
+    "app/src/main/java/com/tecsup/petmin/viewmodel/",
+    "app/src/main/java/com/tecsup/petmin/data/PetMinRepository.kt",
+    "app/src/main/java/com/tecsup/petmin/data/ollama/OllamaChatRepository.kt",
+    "app/src/main/java/com/tecsup/petmin/data/MealServoRepository.kt",
+    "ai/ollama/Modelfile",
+    "docs/diseno-infantil.md",
+    "docs/organizacion-pantallas.md",
+    "docs/revision-proyecto-2026-11-19.md",
+    "docs/esp32-mqtt.md"
+  ],
+  "hallazgosDeMarca": [
+    "Aplicación educativa en español para el cuidado de perros y gatos reales.",
+    "Interfaz orientada a niños de 6 a 12 años y familias según la documentación de diseño.",
+    "Cinco secciones: Inicio, Comidas, Aprender, Juego y Mascota.",
+    "Tutor educativo mediante Ollama, cuestionarios, rutinas y progreso local.",
+    "La IA no controla el dispensador; la identidad se centra en aprender y cuidar.",
+    "Material 3 con formas redondeadas, azul/cian y contenedores pastel; tipografía de alta legibilidad."
+  ],
+  "paletaFuente": {
+    "azul": "#2166CE",
+    "cian": "#19A9D6",
+    "marino": "#142B50",
+    "coral": "#FF806E",
+    "menta": "#DFF6EA",
+    "lila": "#EEE5FF",
+    "amarillo": "#FFF2C5",
+    "fondo": "#F4FAFF"
+  },
+  "criterios": [
+    "Conservar libro abierto y huella de cuatro dedos de la referencia.",
+    "Jerarquía clara: símbolo, nombre y aplicaciones.",
+    "Eje del libro y huella centrados, curvas coherentes, separación visual suficiente.",
+    "Nombre exacto PetMin, con P y M mayúsculas, tipografía redondeada y legible.",
+    "Color principal azul/cian; acentos controlados según cada dirección.",
+    "Láminas con versión principal, horizontal, icono y monocroma. Son propuestas conceptuales; la normalización vectorial y las pruebas a tamaños reales quedan para la versión elegida."
+  ],
+  "propuestas": [
+    {
+      "archivo": "01-aprender.png",
+      "nombre": "Aprender",
+      "idea": "Educación como identidad principal; azul/cian con marca coral.",
+      "prompt": "Use case: logo-brand. Asset: a highly structured professional logo concept presentation board for PetMin, a Spanish educational Android application for children aged 6–12 and their families to learn responsible care of REAL dogs and cats. INPUT IMAGE is a design reference: preserve the essential OPEN BOOK + CENTRAL FOUR-TOED PAW idea, but REDESIGN its geometry and composition with much better discipline. Do not merely paste the reference. Create proposal 01, the EDUCATIONAL CORE direction. Landscape white artboard, ideally 1536x1024. Swiss-like clear editorial grid, generous margins, restrained neat navy labels, excellent spacing. Header text exactly '01 / APRENDER'. Main area left 65%: large refined stacked logo, compact symmetrical open book with two thick rounded pages in solid cyan #19A9D6 and blue #2166CE. A centered crisp WHITE four-toed paw is cut out across both pages; its central pad is a subtly rounded heart shape, readable as a paw first. Spine perfectly centered, toe spacing consistent, bottom page strokes aligned and smooth, no thin detail. Wordmark below: exact 'PetMin', custom geometric rounded sans serif, mature yet friendly, regular optical kerning, capital P and M, 'Pet' navy #142B50 and 'Min' blue #2166CE. Icon should feel compact, intentional, memorable, not huge clipart. Right 30%: same EXACT symbol in a small cyan rounded-square Android app-icon tile with white symbol, and underneath a small one-color navy version on white, no text inside either. Bottom left: a smaller HORIZONTAL logo using the EXACT same symbol beside the exact 'PetMin' wordmark, with balanced spacing. Bottom right: four clean color swatches with exact hex captions '#2166CE', '#19A9D6', '#142B50', '#FF806E'. Coral #FF806E is a very small controlled accent only (a tiny bookmark on the main book); do not add unrelated objects. Keep the SAME symbol anatomy across all variants. NO gradients, no shadows, no glow, no fuzzy texture, no 3D, no mockup devices, no slogans, no certification text, no decorative paw scatter, no extra labels other than specified. Crisp flat vector-style graphic, delivered as a raster concept board."
+    },
+    {
+      "archivo": "02-cuidar.png",
+      "nombre": "Cuidar",
+      "idea": "Calidez y cuidado familiar mediante cian, menta y coral, con contorno marino.",
+      "prompt": "Use case: logo-brand. Create ONE carefully structured professional PetMin logo concept board, landscape white artboard approximately 1536x1024. Input image is a REFERENCE for the open book + paw idea; redesign it as a warmer CARE AND FAMILY identity for a Spanish educational Android app for children aged 6–12 and their parents, learning responsible care of real dogs and cats. Header exactly '02 / CUIDAR'. Clear aligned editorial layout: large primary stacked logo on left 65%; two smaller versions in right column; horizontal wordmark at lower left; palette at lower right. Main SYMBOL: a compact open book drawn as two clean thick rounded deep-navy #142B50 outer page outlines, with cyan #19A9D6 on left interior and pale mint #DFF6EA on right interior, broad white spine and carefully matched radii. Centered over the book is one bold coral #FF806E four-toed paw, with small white heart cutout inside its center pad. Paw must be legible and separate from the book; generous breathing room, no tiny details, no extra decorations. Simple rounded linework, symmetrical book, intentional unified silhouette. Wordmark exactly 'PetMin' underneath, rounded geometric sans serif with friendly but professional optical spacing; 'Pet' navy #142B50, 'Min' cyan #19A9D6. Right top show the EXACT SAME symbol centered inside a pale-mint rounded app-icon square with broad safe margins. Right bottom show the EXACT SAME symbol as a single-color navy silhouette with white negative space. Lower left show matching horizontal logo. Lower right show four swatches with captions exactly '#19A9D6', '#DFF6EA', '#FF806E', '#142B50'. Consistent symbols and wordmarks throughout. Flat solid-color vector-style graphic, polished brand designer quality, pure white background, no shadows, no gradients, no glow, no 3D, no photographs, no texture, no slogans, no unrelated text. This should feel distinctly warmer and more caring than a blue-only educational logo, while remaining coherent with the PetMin app."
+    },
+    {
+      "archivo": "03-descubrir.png",
+      "nombre": "Descubrir",
+      "idea": "Aprendizaje lúdico: azul/cian con lila y amarillo suave tomados del tema.",
+      "prompt": "Use case: logo-brand. Produce ONE structured polished logo concept board for PetMin. The attached image is a REFERENCE only: keep the open-book plus four-toed paw concept but redesign it for the app's PLAYFUL LEARNING personality. Context verified from project: Spanish Android app for children 6–12 and families, educational chat, care quizzes, real dog/cat profiles and meal routines. This is a learning-and-care brand, not a veterinary hospital or a robot/device brand. Landscape 1536x1024 clean white artboard. Header exactly '03 / DESCUBRIR'. Use the SAME disciplined presentation grid throughout: main stacked logo on left 65%, right column with Android icon tile above and monochrome mark below, lower band with horizontal logo left and palette swatches right. Main icon: compact open book with simple thick rounded BLUE #2166CE outlines, pale LILAC #EEE5FF page interiors, a single clearly centered CYAN #19A9D6 four-toed paw with white separation from page interior. Four ovals evenly spaced; center pad rounded with a very subtle heart silhouette. Small PALE YELLOW #FFF2C5 bookmark as the sole accent, edged navy if needed for readability. All large simple flat shapes, calm symmetry, tidy consistent radii and clear white spine. No sparkles, stars, scattered elements or extra objects. Exact wordmark below 'PetMin', friendly geometric rounded bold sans serif; 'Pet' deep navy #142B50, 'Min' blue #2166CE; carefully spaced, readable, no stretched letters. Right top: same EXACT book/paw symbol in a pale lilac rounded square with large safe margins, no letters inside tile. Right bottom: same symbol in single-color navy with white negative space. Bottom left: same symbol and wordmark in horizontal form. Bottom right five palette swatches captioned exactly '#2166CE', '#19A9D6', '#EEE5FF', '#FFF2C5', '#142B50'. Make this more cheerful and exploratory than the core blue-only identity while keeping a professional app-brand feeling. Absolutely no gradients, shadows, glow, blur, 3D, photorealism, textures, device mockups, slogans or extra text."
+    }
+  ],
+  "verificacion": {
+    "realizada": "Revisión visual de los tres PNG: texto PetMin, motivos, disposición, variantes y etiquetas de color.",
+    "noRealizada": "Pruebas de legibilidad en dispositivos y normalización vectorial. No se ejecutaron pruebas de código porque solo se añadieron artefactos de diseño.",
+    "pendiente": "Elegir dirección, normalizar contornos/espaciado y exportar el logo maestro e icono final. Los HEX de las láminas son referencias de paleta; un PNG generado no garantiza valores uniformes en cada píxel."
+  }
+}

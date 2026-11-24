@@ -17,6 +17,30 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class PetMinDatabasePersistenceTest {
     @Test
+    fun visualPortionsPersistWithoutWeightsAlongsideLegacyGramSchedules() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val name = "petmin-visual-portions-test.db"
+        context.deleteDatabase(name)
+        var db = openDatabase(context, name)
+        try {
+            db.feedingScheduleDao().upsert(FeedingScheduleEntity(timeMinutes = 600, amountGrams = 40))
+            val id = db.feedingScheduleDao().upsert(FeedingScheduleEntity(timeMinutes = 720, amountGrams = null, portionLevel = 73))
+            val occurrence = FeedingOccurrenceEntity("visual", id, 1_000, null, portionLevel = 73)
+            db.feedingOccurrenceDao().insertIfAbsent(occurrence)
+            db.close()
+            db = openDatabase(context, name)
+            val rows = db.feedingScheduleDao().getAllSchedules()
+            assertEquals(40, rows.first { it.id != id }.amountGrams)
+            assertNull(rows.first { it.id == id }.amountGrams)
+            assertEquals(73, rows.first { it.id == id }.portionLevel)
+            assertEquals(occurrence, db.feedingOccurrenceDao().get("visual"))
+        } finally {
+            if (db.isOpen) db.close()
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test
     fun servoAttemptIsClaimedOnceAndSurvivesReopen() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val name = "petmin-servo-claim-test.db"
@@ -103,7 +127,7 @@ class PetMinDatabasePersistenceTest {
         legacy.close()
 
         var database = Room.databaseBuilder(context, PetMinDatabase::class.java, databaseName)
-            .addMigrations(PetMinDatabase.MIGRATION_1_2, PetMinDatabase.MIGRATION_2_3, PetMinDatabase.MIGRATION_3_4, PetMinDatabase.MIGRATION_4_5, PetMinDatabase.MIGRATION_5_6, PetMinDatabase.MIGRATION_6_7)
+            .addMigrations(PetMinDatabase.MIGRATION_1_2, PetMinDatabase.MIGRATION_2_3, PetMinDatabase.MIGRATION_3_4, PetMinDatabase.MIGRATION_4_5, PetMinDatabase.MIGRATION_5_6, PetMinDatabase.MIGRATION_6_7, PetMinDatabase.MIGRATION_7_8)
             .build()
         try {
             assertEquals(PetProfileEntity(name = "Luna", species = "perro", ageYears = 3), database.petProfileDao().observeProfile().first())
@@ -119,7 +143,7 @@ class PetMinDatabasePersistenceTest {
             database.close()
 
             database = Room.databaseBuilder(context, PetMinDatabase::class.java, databaseName)
-                .addMigrations(PetMinDatabase.MIGRATION_1_2, PetMinDatabase.MIGRATION_2_3, PetMinDatabase.MIGRATION_3_4, PetMinDatabase.MIGRATION_4_5, PetMinDatabase.MIGRATION_5_6, PetMinDatabase.MIGRATION_6_7)
+                .addMigrations(PetMinDatabase.MIGRATION_1_2, PetMinDatabase.MIGRATION_2_3, PetMinDatabase.MIGRATION_3_4, PetMinDatabase.MIGRATION_4_5, PetMinDatabase.MIGRATION_5_6, PetMinDatabase.MIGRATION_6_7, PetMinDatabase.MIGRATION_7_8)
                 .build()
             assertEquals(config, database.dispenserConfigDao().observeConfig().first())
         } finally {

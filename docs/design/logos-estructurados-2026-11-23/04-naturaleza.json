@@ -1,0 +1,12 @@
+{
+  "nombre": "PetMin / Naturaleza",
+  "herramienta": "image_gen integrada",
+  "archivo": "04-naturaleza.png",
+  "paleta": {
+    "amarillo": "#F2C94C",
+    "verde": "#2F6B3C",
+    "marron": "#5C3A21"
+  },
+  "prompt": "Use case: logo-brand. Create a refined, carefully structured PetMin logo concept board by RECOLORING AND REFINING the attached reference of the open book with central paw. User explicitly requests the combination YELLOW, GREEN and BROWN: use forest green #2F6B3C, warm golden yellow #F2C94C and rich dark brown #5C3A21, with white negative space. Replace the previous blue/cyan identity completely in this proposal; NO blue, cyan, coral or purple. Brand is PetMin, a Spanish educational Android application for children and families learning to care responsibly for real dogs and cats. Preserve the core OPEN BOOK + FOUR-TOED PAW symbol. Main mark: compact symmetrical open book, left page forest green, right page warm yellow, a very carefully centered white four-toed paw with a rounded heart-like central pad, rich brown bottom page edges or subtle structural outline to keep yellow readable on white. Four evenly spaced toe ovals, generous spacing, consistent roundness, clean balanced silhouette. Exact wordmark 'PetMin', capital P and M, rounded bold geometric sans serif with good optical kerning; 'Pet' dark brown and 'Min' forest green. Professional flat solid-color vector-like graphic, crisp clear edges, no texture, no gradients, no shadows, no glow, no blur. Landscape clean WHITE artboard approximately 1536x1024 with disciplined alignment and generous margins. Main stacked logo at left 65%. Right column: same EXACT mark in a pale warm cream rounded-square app icon with large safe margins, then below a one-color DARK BROWN version with white negative space. Bottom left: same symbol and wordmark in HORIZONTAL arrangement. Bottom right: three color swatches with exact captions '#F2C94C', '#2F6B3C', '#5C3A21'. Small top header exactly 'PETMIN / NATURALEZA'. Avoid unrelated illustrations, leaves, extra animals, bowls, medical crosses, extra text or slogans. Keep book, paw, icon and monochrome variations anatomically consistent. This is a polished presentation of ONE coherent logo identity using yellow, green and brown, not unrelated options.",
+  "verificacion": "Revisión visual del nombre, combinación de colores, libro y huella y variantes. Sin cambios de código ni pruebas de compilación necesarias. Propuesta PNG; normalización vectorial y prueba a tamaños pequeños pendientes para el diseño elegido."
+}

@@ -57,8 +57,7 @@ enum class DogExpression { NEUTRAL, HAPPY, SAD }
 
 class LearnViewModel(
     private val repository: OllamaChatRepository,
-    private val missionRepository: FeedingMissionRepository? = null,
-    private val mealServoRepository: com.tecsup.petmin.data.MealServoRepository? = null
+    private val missionRepository: FeedingMissionRepository? = null
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(LearnUiState())
     val uiState: StateFlow<LearnUiState> = _uiState.asStateFlow()
@@ -81,10 +80,10 @@ class LearnViewModel(
         }
     }
 
-    fun startMission(scheduleId: Long, scheduledAtEpochMillis: Long, amountGrams: Int) {
+    fun startMission(scheduleId: Long, scheduledAtEpochMillis: Long, amountGrams: Int?, portionLevel: Int? = null, notificationLeadMinutes: Int = 30) {
         val missions = missionRepository ?: return
         if (_uiState.value.servoInProgress || _uiState.value.missionSaving || _uiState.value.isGeneratingQuiz) return
-        if (scheduledAtEpochMillis > System.currentTimeMillis()) return
+        if (notificationLeadMinutes !in 0..1440 || scheduledAtEpochMillis - notificationLeadMinutes * 60_000L > System.currentTimeMillis()) return
         val occurrenceId = FeedingOccurrenceEntity.idFor(scheduleId, scheduledAtEpochMillis)
         _uiState.value = _uiState.value.copy(missionSaving = true, isGeneratingQuiz = true, quizGenerationError = null)
         viewModelScope.launch {
@@ -95,7 +94,8 @@ class LearnViewModel(
                     occurrenceId = occurrenceId,
                     scheduleId = scheduleId,
                     scheduledAtEpochMillis = scheduledAtEpochMillis,
-                    amountGrams = amountGrams
+                    amountGrams = amountGrams,
+                    portionLevel = portionLevel
                 ))
                 missionCreated = true
                 createdMission = mission
@@ -179,15 +179,9 @@ class LearnViewModel(
                 if (current.mission?.occurrenceId == occurrenceId) {
                     _uiState.value = current.copy(mission = savedMission ?: current.mission, missionSaveError = null)
                 }
-                if (newlyCompleted && mealServoRepository != null) {
-                    _uiState.value = _uiState.value.copy(servoInProgress = true, servoNotice = "Solicitando apertura al ESP32…")
-                    try {
-                        val notice = mealServoRepository.openForCompletedMission(occurrenceId)
-                        _uiState.value = _uiState.value.copy(servoNotice = notice)
-                    } catch (e: CancellationException) { throw e }
-                    catch (_: Exception) {
-                        _uiState.value = _uiState.value.copy(servoNotice = "No se pudo verificar el resultado de apertura. No se repetirá automáticamente.")
-                    } finally { _uiState.value = _uiState.value.copy(servoInProgress = false) }
+                if (newlyCompleted) {
+                    _uiState.value = _uiState.value.copy(servoInProgress = false,
+                        servoNotice = "El reto no adelanta la comida. La apertura depende del horario confirmado en el ESP32.")
                 }
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) {

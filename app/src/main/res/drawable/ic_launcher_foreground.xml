@@ -1,13 +1,4 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <path android:fillColor="#FFD68A2E" android:pathData="M29,39c-7,-12 -17,-9 -15,2c1,9 6,16 14,18zM79,39c7,-12 17,-9 15,2c-1,9 -6,16 -14,18z" />
-    <path android:fillColor="#FFF2B84E" android:pathData="M26,47c0,-17 12,-28 28,-28s28,11 28,28v17c0,15 -12,23 -28,23S26,79 26,64z" />
-    <path android:fillColor="#FFFFEAC4" android:pathData="M32,62c0,-9 10,-15 22,-15s22,6 22,15c0,13 -9,20 -22,20S32,75 32,62z" />
-    <path android:fillColor="#FF30445C" android:pathData="M38,49a3.5,4.5 0,1 0,7 0a3.5,4.5 0,1 0,-7 0M63,49a3.5,4.5 0,1 0,7 0a3.5,4.5 0,1 0,-7 0" />
-    <path android:fillColor="#FFFF8FA3" android:pathData="M29,62a6,3.5 0,1 0,12 0a6,3.5 0,1 0,-12 0M67,62a6,3.5 0,1 0,12 0a6,3.5 0,1 0,-12 0" />
-    <path android:fillColor="#FFFF8B7A" android:pathData="M48,60c0,-4 12,-4 12,0c0,4 -6,7 -6,7s-6,-3 -6,-7z" />
-    <path android:fillColor="#FF30445C" android:pathData="M53,68h2v3c0,4 -4,6 -9,4c-1,-1 0,-3 1,-2c3,2 6,1 6,-2zM55,68h2v3c0,3 3,4 6,2c1,-1 2,1 1,2c-5,2 -9,0 -9,-4z" />
-</vector>
+<?xml version="1.0" encoding="utf-8"?>
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/ic_notification_petmin"
+    android:insetLeft="18dp" android:insetTop="18dp" android:insetRight="18dp" android:insetBottom="18dp" />

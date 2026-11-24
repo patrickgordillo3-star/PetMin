@@ -10,6 +10,11 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.graphics.asAndroidBitmap
+import android.graphics.Bitmap
+import java.io.File
 import org.junit.Rule
 import org.junit.After
 import org.junit.Before
@@ -45,7 +50,7 @@ class PetMinNavigationTest {
         composeRule.onNodeWithTag("tabFeeding").performClick()
         composeRule.onNodeWithText("Hoy").performScrollTo().assertIsDisplayed()
 
-        composeRule.onNodeWithText("Aprender").performClick()
+        composeRule.onNodeWithTag("tabLearn").performClick()
         composeRule.onNodeWithText("Chat educativo").assertIsDisplayed()
         assertTrue(composeRule.onAllNodesWithText("Hablar con la golden").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithText("Pregunta a PetMin").fetchSemanticsNodes().isEmpty())
@@ -53,7 +58,7 @@ class PetMinNavigationTest {
 
         composeRule.onNodeWithTag("tabGame").performClick()
         composeRule.onNodeWithText("Reto de cuidado").assertIsDisplayed()
-        composeRule.onNodeWithTag("gameHistoryToggle").assertIsDisplayed()
+        composeRule.onNodeWithTag("gameHistoryToggle").performScrollTo().assertIsDisplayed()
 
         composeRule.onNodeWithTag("tabHome").performClick()
         composeRule.onNodeWithTag("tabProfile").performClick()
@@ -69,7 +74,7 @@ class PetMinNavigationTest {
 
     @Test
     fun chatCanSaveALanOllamaAddress() {
-        composeRule.onNodeWithText("Aprender").performClick()
+        composeRule.onNodeWithTag("tabLearn").performClick()
         composeRule.onNodeWithContentDescription("Configurar Ollama").performClick()
         composeRule.onNodeWithTag("ollamaServerUrl")
             .performTextReplacement("http://192.168.1.23:11434")
@@ -82,7 +87,7 @@ class PetMinNavigationTest {
 
     @Test
     fun chatOffersAnimatedGoldenRetrieverAndClassicChatModes() {
-        composeRule.onNodeWithText("Aprender").performClick()
+        composeRule.onNodeWithTag("tabLearn").performClick()
         composeRule.onNodeWithText("Tutor educativo").assertIsDisplayed()
         assertTrue(composeRule.onAllNodesWithText("golden").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithText("PetMin").fetchSemanticsNodes().isEmpty())
@@ -124,13 +129,13 @@ class PetMinNavigationTest {
         assertTrue(composeRule.onAllNodesWithText("Mi dispensador").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithText("Historial de alimentación").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithText("Progreso de misiones").fetchSemanticsNodes().isEmpty())
-        composeRule.onNodeWithText("Aprender").performClick()
+        composeRule.onNodeWithTag("tabLearn").performClick()
         assertTrue(composeRule.onAllNodesWithText("Reto IA").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithText("Jugar").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithText("Misiones en familia").fetchSemanticsNodes().isEmpty())
         composeRule.onNodeWithTag("tabHome").assertIsDisplayed()
         composeRule.onNodeWithTag("tabGame").assertIsDisplayed().performClick()
-        composeRule.onNodeWithTag("gameHistoryToggle").assertIsDisplayed()
+        composeRule.onNodeWithTag("gameHistoryToggle").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("tabLearn").performClick()
         composeRule.onNodeWithTag("chatHomeButton").performClick()
         composeRule.onNodeWithText("Inicio").assertIsDisplayed()
@@ -146,7 +151,7 @@ class PetMinNavigationTest {
             composeRule.onAllNodesWithText(it.prompt).fetchSemanticsNodes().isNotEmpty()
         }
         val option = "${('A' + question.correctAnswer)}. ${question.options[question.correctAnswer]}"
-        composeRule.onNodeWithText(option).performScrollTo().performClick()
+        composeRule.onNodeWithText(option).performScrollTo().performClick().assertIsSelected()
         composeRule.onNodeWithText("Comprobar respuesta").performScrollTo().performClick()
         composeRule.onNodeWithTag("tabLearn").performClick()
         composeRule.onNodeWithTag("tabGame").performClick()
@@ -168,14 +173,19 @@ class PetMinNavigationTest {
     @Test
     fun earlyNotificationOpensTheScheduledDateInTheCalendar() {
         val scheduledAt = System.currentTimeMillis() + 86_400_000L
-        val intent = android.content.Intent(composeRule.activity, MainActivity::class.java).apply {
+        val activity = composeRule.activity
+        // Keep the launch intent's filter identity so ActivityScenario can track teardown.
+        val intent = android.content.Intent(activity.intent).apply {
             flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra(com.tecsup.petmin.data.PetMinReminderScheduler.EXTRA_MISSION_ID, "early-notification-test")
             putExtra(com.tecsup.petmin.data.PetMinReminderScheduler.EXTRA_SCHEDULE_ID, Long.MAX_VALUE)
             putExtra(com.tecsup.petmin.data.PetMinReminderScheduler.EXTRA_MISSION_SCHEDULED_AT, scheduledAt)
             putExtra(com.tecsup.petmin.data.PetMinReminderScheduler.EXTRA_MISSION_AMOUNT_GRAMS, 1)
         }
-        composeRule.activity.startActivity(intent)
+        composeRule.runOnUiThread {
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+                .callActivityOnNewIntent(activity, intent)
+        }
         composeRule.waitUntil(timeoutMillis = 10_000) {
             composeRule.onAllNodesWithText("Calendario de comidas").fetchSemanticsNodes().isNotEmpty()
         }
@@ -193,4 +203,51 @@ class PetMinNavigationTest {
         assertTrue(composeRule.onAllNodesWithText("Datos locales del dispensador").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithText("Conexión local (preparación)").fetchSemanticsNodes().isEmpty())
     }
+    @Test
+    fun childFriendlyScreensRemainReadableAndNavigable() {
+        val output = File(composeRule.activity.getExternalFilesDir(null), "visual-review").apply { mkdirs() }
+        fun capture(name: String) {
+            composeRule.waitForIdle()
+            File(output, "$name.png").outputStream().use {
+                composeRule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
+            }
+        }
+        composeRule.onNodeWithTag("homeLearn").assertIsDisplayed()
+        composeRule.onNodeWithTag("homeGame").assertIsDisplayed()
+        capture("inicio")
+        composeRule.onNodeWithTag("homeGame").performClick()
+        composeRule.onNodeWithText("Reto de cuidado").assertIsDisplayed()
+        capture("juego")
+        composeRule.onNodeWithTag("tabLearn").performClick()
+        composeRule.onNodeWithText("Escribe aquí…").assertIsDisplayed()
+        capture("aprender")
+        composeRule.onNodeWithTag("tabFeeding").performClick()
+        composeRule.onNodeWithText("Calendario de comidas").performScrollTo().assertIsDisplayed()
+        capture("comidas")
+        composeRule.onNodeWithTag("tabProfile").performClick()
+        composeRule.onNodeWithText("Nombre").performScrollTo().assertIsDisplayed()
+        capture("mascota")
+        composeRule.onNodeWithTag("dispenserSettings").performClick()
+        composeRule.onNodeWithText("Dispensador de comida").assertIsDisplayed()
+        capture("adultos")
+    }
+
+    @Test
+    fun widgetOpensMealsWhenTheAppIsAlreadyOnAnotherTab() {
+        composeRule.onNodeWithTag("tabProfile").performClick()
+        val activity = composeRule.activity
+        val launch = android.content.Intent(activity.intent).apply {
+            putExtra(com.tecsup.petmin.widget.PetMinHomeWidgetProvider.EXTRA_OPEN_FEEDING, true)
+        }
+        composeRule.runOnUiThread {
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+                .callActivityOnNewIntent(activity, launch)
+        }
+        composeRule.onNodeWithTag("tabFeeding").assertIsSelected()
+        // Returning to another tab and recreating must not consume the widget launch again.
+        composeRule.onNodeWithTag("tabGame").performClick()
+        composeRule.activityRule.scenario.recreate()
+        composeRule.onNodeWithTag("tabGame").assertIsSelected()
+    }
+
 }

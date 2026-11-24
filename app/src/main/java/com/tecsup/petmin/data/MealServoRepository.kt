@@ -20,6 +20,8 @@ class MealServoRepository(
             return "Esta comida ya no está vigente, cambió o está pausada. No se envió ninguna orden."
         if (!mqtt.state.value.canControl(now()))
             return "Misión completada, pero el ESP32 no está disponible. No se envió la apertura; revisa la alimentación de tu mascota."
+        if (mission.portionLevel != null && (!VisualPortion.isValid(mission.portionLevel) || !mqtt.state.value.canControlPortion(now())))
+            return "El ESP32 no confirmó soporte para esta porción visual. Actualiza el firmware; no se envió ninguna apertura."
         if (commands.claim(id, now()) != 1)
             return "Esta comida ya tiene un intento de apertura registrado. No se repetirá la orden."
         val commandId = UUID.nameUUIDFromBytes("petmin-meal:$id".toByteArray(Charsets.UTF_8)).toString()
@@ -30,7 +32,8 @@ class MealServoRepository(
                 status = "SERVO_NOT_SENT"
                 "La rutina cambió. No se envió la apertura."
             } else {
-                mqtt.command(commandId, "open")
+                if (mission.portionLevel != null) mqtt.openPortion(commandId, mission.portionLevel)
+                else mqtt.command(commandId, "open")
                 val ack = withTimeoutOrNull(10_000) {
                     mqtt.acknowledgement.first { it?.id == commandId && it.action == "open" }
                 }
@@ -38,7 +41,7 @@ class MealServoRepository(
                     ack == null -> "Sin confirmación del ESP32. Resultado desconocido; no se repetirá la orden."
                     ack.applied -> {
                         status = "SERVO_APPLIED"
-                        "El ESP32 confirmó la orden de apertura. El firmware cierra automáticamente a los 3 segundos. No se midió alimento entregado."
+                        "El ESP32 confirmó la orden de apertura. El firmware realiza el cierre automático. No se midió alimento entregado."
                     }
                     else -> {
                         status = "SERVO_REJECTED"

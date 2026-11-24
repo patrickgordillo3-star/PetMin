@@ -42,6 +42,35 @@ class MqttViewModelTest {
         assertEquals(1, repo.restores)
     }
 
+    @Test fun visualPortionNeedsFreshCapabilityAndValidDeviceLimit() = mqttTest {
+        val repo = FakeRepository()
+        repo.live()
+        val vm = vm(repo)
+        vm.openDispenserForTest(authorizedByAdult = true, portionLevel = 50)
+        assertEquals(0, repo.commands)
+        assertTrue(vm.controls.value.testNotice!!.contains("soporte"))
+        val live = repo.state.value.copy(supportsTimedOpen = true, maxOpenMs = 3_000)
+        assertTrue(live.canControlPortion(System.currentTimeMillis()))
+        assertFalse(live.copy(maxOpenMs = null).canControlPortion(System.currentTimeMillis()))
+        assertFalse(live.copy(maxOpenMs = 3_001).canControlPortion(System.currentTimeMillis()))
+        assertFalse(live.copy(lastReceivedAt = System.currentTimeMillis() - 66_000).canControlPortion(System.currentTimeMillis()))
+    }
+
+    @Test fun confirmedManualVisualTestUsesTheSelectedLevelAndStillRequiresConfirmation() = mqttTest {
+        val repo = FakeRepository().apply {
+            live()
+            state.value = state.value.copy(supportsTimedOpen = true, maxOpenMs = 3_000)
+            reply = true
+        }
+        val vm = vm(repo)
+        vm.openDispenserForTest(authorizedByAdult = false, portionLevel = 72)
+        assertEquals(0, repo.commands)
+        vm.openDispenserForTest(authorizedByAdult = true, portionLevel = 72)
+        assertEquals(72, repo.lastPortion)
+        assertEquals(1, repo.commands)
+        assertTrue(vm.controls.value.testNotice!!.contains("confirmó"))
+    }
+
     @Test fun reconnectingSessionDoesNotStartAnotherClient() = mqttTest {
         val repo = FakeRepository()
         repo.state.value = PetMinMqttState(sessionStarted = true)
@@ -135,6 +164,7 @@ class MqttViewModelTest {
         var disconnects = 0
         var lastPassword: String? = null
         var commands = 0
+        var lastPortion: Int? = null
         var reply: Boolean? = null
         var fail = false
         fun live() { state.value = PetMinMqttState(brokerConnected = true, subscriptionsReady = true, sessionStarted = true,
@@ -147,6 +177,7 @@ class MqttViewModelTest {
             if (fail) error("network failure")
             reply?.let { acknowledgement.value = ServoAcknowledgement(id, action, it) }
         }
+        override suspend fun openPortion(id: String, level: Int) { lastPortion = level; command(id, "open") }
         override suspend fun disconnect() { disconnects++; state.value = PetMinMqttState() }
     }
 }

@@ -2,5 +2,15 @@
     <string name="app_name">PetMin</string>
     <string name="welcome_character">Perrito de PetMin saludando con la patita</string>
     <string name="welcome_message">¡Aprendamos a cuidar con cariño!</string>
-    <string name="petmin_widget_description">Mira el próximo horario de comida de tu mascota y abre PetMin.</string>
+    <string name="petmin_widget_description">Mira la próxima comida y su porción guardada. Toca para abrir Comidas en PetMin.</string>
+    <string name="widget_section">Próxima comida</string>
+    <string name="widget_loading">Buscando tu horario…</string>
+    <string name="widget_loading_detail">Un momento, por favor.</string>
+    <string name="widget_open_meals">Ver comidas  ›</string>
+    <string name="widget_empty">Aún sin horario</string>
+    <string name="widget_empty_detail">Pide ayuda a un adulto para programarlo.</string>
+    <string name="widget_empty_portion">Cuidamos en familia</string>
+    <string name="widget_error">No pudimos cargar el horario</string>
+    <string name="widget_error_detail">Abre PetMin para revisar tus comidas.</string>
+    <string name="petmin_logo_description">Logo de PetMin</string>
 </resources>

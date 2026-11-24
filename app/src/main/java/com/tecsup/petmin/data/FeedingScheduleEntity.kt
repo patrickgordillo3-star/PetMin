@@ -9,7 +9,7 @@ data class FeedingScheduleEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     /** Minutes since midnight in local time. */
     val timeMinutes: Int,
-    val amountGrams: Int,
+    val amountGrams: Int?,
     @ColumnInfo(defaultValue = "1") val isActive: Boolean = true,
     val petId: Int? = null,
     @ColumnInfo(defaultValue = "30") val notificationLeadMinutes: Int = 30,
@@ -19,7 +19,8 @@ data class FeedingScheduleEntity(
     @ColumnInfo(defaultValue = "127") val daysOfWeekMask: Int = DayOfWeekMask.ALL_DAYS,
     val startDateEpochDay: Long? = null,
     val endDateEpochDay: Long? = null,
-    @ColumnInfo(defaultValue = "0") val isOneTime: Boolean = false
+    @ColumnInfo(defaultValue = "0") val isOneTime: Boolean = false,
+    val portionLevel: Int? = null
 )
 
 /** ISO weekdays: Monday=1 through Sunday=7, stored as a compact bit mask. */
