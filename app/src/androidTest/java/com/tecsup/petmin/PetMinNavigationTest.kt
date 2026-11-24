@@ -1,6 +1,7 @@
 package com.tecsup.petmin
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -162,6 +163,26 @@ class PetMinNavigationTest {
         composeRule.onNodeWithContentDescription("Configurar Ollama").performClick()
         composeRule.onNodeWithText("http://10.0.2.2:11434").assertIsDisplayed()
         composeRule.onNodeWithText("Cancelar").performClick()
+    }
+
+    @Test
+    fun earlyNotificationOpensTheScheduledDateInTheCalendar() {
+        val scheduledAt = System.currentTimeMillis() + 86_400_000L
+        val intent = android.content.Intent(composeRule.activity, MainActivity::class.java).apply {
+            flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(com.tecsup.petmin.data.PetMinReminderScheduler.EXTRA_MISSION_ID, "early-notification-test")
+            putExtra(com.tecsup.petmin.data.PetMinReminderScheduler.EXTRA_SCHEDULE_ID, Long.MAX_VALUE)
+            putExtra(com.tecsup.petmin.data.PetMinReminderScheduler.EXTRA_MISSION_SCHEDULED_AT, scheduledAt)
+            putExtra(com.tecsup.petmin.data.PetMinReminderScheduler.EXTRA_MISSION_AMOUNT_GRAMS, 1)
+        }
+        composeRule.activity.startActivity(intent)
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText("Calendario de comidas").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("tabFeeding").assertIsSelected()
+        val selectedDay = com.tecsup.petmin.data.FeedingCalendarPlanner.localDateEpochDay(scheduledAt)
+        val date = com.tecsup.petmin.data.FeedingCalendarPlanner.formatDate(selectedDay).replaceFirstChar { it.uppercase() }
+        composeRule.onNodeWithText(date).performScrollTo().assertIsDisplayed()
     }
 
     @Test

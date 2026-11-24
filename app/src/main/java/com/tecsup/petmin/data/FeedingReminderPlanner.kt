@@ -26,13 +26,41 @@ object FeedingReminderPlanner {
                 set(Calendar.MILLISECOND, 0)
             }
             if (meal.timeInMillis <= nowEpochMillis) continue
-            val reminder = meal.clone() as Calendar
-            // El juego se anuncia a la hora real de la comida; se conserva el campo legacy en Room.
-            if (reminder.timeInMillis > nowEpochMillis) {
-                return PlannedFeedingReminder(meal.timeInMillis, reminder.timeInMillis)
-            }
+            val reminderAt = meal.timeInMillis - schedule.notificationLeadMinutes * 60_000L
+            return PlannedFeedingReminder(meal.timeInMillis, reminderAt)
         }
         error("No se encontró una próxima comida dentro de los próximos ocho días.")
+    }
+
+    /** Keeps the upcoming meal visible even if its early reminder has already been delivered. */
+    fun nextToNotify(
+        schedule: FeedingScheduleEntity,
+        nowEpochMillis: Long,
+        lastNotifiedAt: Long?,
+        timeZone: TimeZone = TimeZone.getDefault()
+    ): PlannedFeedingReminder {
+        var planned = next(schedule, nowEpochMillis, timeZone)
+        if (planned.scheduledAtEpochMillis == lastNotifiedAt) {
+            planned = next(schedule, planned.scheduledAtEpochMillis, timeZone)
+        }
+        // A newly saved routine less than 30 minutes away gets one immediate notice.
+        return planned.copy(reminderAtEpochMillis = maxOf(planned.reminderAtEpochMillis, nowEpochMillis))
+    }
+
+    /** Accepts early notices across midnight and rejects stale alarms after a routine is edited. */
+    fun canDeliver(
+        schedule: FeedingScheduleEntity,
+        scheduledAt: Long,
+        now: Long,
+        timeZone: TimeZone = TimeZone.getDefault()
+    ): Boolean {
+        if (!schedule.isActive) return false
+        val meal = Calendar.getInstance(timeZone).apply { timeInMillis = scheduledAt }
+        if (meal.get(Calendar.HOUR_OF_DAY) * 60 + meal.get(Calendar.MINUTE) != schedule.timeMinutes) return false
+        val mealDate = FeedingCalendarPlanner.localDateEpochDay(scheduledAt, timeZone)
+        if (!FeedingCalendarPlanner.occursOn(schedule, mealDate)) return false
+        return now >= scheduledAt - schedule.notificationLeadMinutes * 60_000L &&
+            (now < scheduledAt || FeedingCalendarPlanner.localDateEpochDay(now, timeZone) == mealDate)
     }
 
     fun isoWeekday(calendarDay: Int): Int = when (calendarDay) {

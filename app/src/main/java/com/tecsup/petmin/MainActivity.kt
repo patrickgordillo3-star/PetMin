@@ -277,7 +277,10 @@ private fun PetMinApp(missionLaunch: MealMissionLaunch? = null, onMissionConsume
     }
     LaunchedEffect(missionLaunch) {
         missionLaunch?.let {
-            // Abrir la notificación deja el reto listo; el niño decide cuándo empezar desde el botón flotante.
+            // El aviso anticipado abre el calendario sin habilitar la misión antes de su hora.
+            selected = PetTab.Feeding
+            showDispenserConfig = false
+            feedingViewModel.selectCalendarDate(FeedingCalendarPlanner.localDateEpochDay(it.scheduledAtEpochMillis))
             if (it.scheduledAtEpochMillis <= System.currentTimeMillis()) dueChallengeMeal = feedingViewModel.dueMeal()
             onMissionConsumed()
         }
@@ -1048,7 +1051,7 @@ private fun FeedingScheduleBottomSheet(
                 Text(if (state.draftIsActive) "Rutina activa" else "Rutina pausada", style = MaterialTheme.typography.bodyMedium, color = PetText)
                 Switch(checked = state.draftIsActive, onCheckedChange = onDraftActiveChange)
             }
-            Text("El reto aparece a la hora de comer. Si ves un aviso, tócalo para abrirlo.", style = MaterialTheme.typography.bodySmall, color = PetSecondaryText)
+            Text("Recibirás un aviso 30 minutos antes. El reto estará disponible en la fecha y hora programadas.", style = MaterialTheme.typography.bodySmall, color = PetSecondaryText)
             Text("Pídele ayuda a una persona adulta para elegir los horarios y la cantidad. La misión es opcional.", style = MaterialTheme.typography.bodySmall, color = PetSecondaryText)
             state.errorMessage?.let { FeedbackText(it, isError = true) }
             state.noticeMessage?.let { FeedbackText(it) }
