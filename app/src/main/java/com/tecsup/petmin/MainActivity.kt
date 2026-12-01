@@ -260,6 +260,8 @@ private fun PetMinApp(
     val feedingMissionRepository = remember { FeedingMissionRepository(PetMinDatabase.getInstance(context).feedingOccurrenceDao()) }
     val reminderScheduler = remember { PetMinReminderScheduler(context) }
     var ollamaBaseUrl by remember { mutableStateOf(OllamaConfig.baseUrl(context)) }
+    val learnStore = remember(context) { com.tecsup.petmin.data.learn.LearnStoreRepository(
+        baseUrl = { com.tecsup.petmin.data.learn.LearnStoreConfig.baseUrl(context) }) }
     val learnRepository = remember(context) {
         DefaultOllamaChatRepository(
             OkHttpOllamaChatApi(
@@ -270,17 +272,18 @@ private fun PetMinApp(
             questionHistory = SharedPreferencesQuizQuestionHistory(
                 context.getSharedPreferences("petmin_education", android.content.Context.MODE_PRIVATE)
             ),
-            purchasedQuiz = com.tecsup.petmin.data.learn.LearnStoreRepository(
-                baseUrl = { com.tecsup.petmin.data.learn.LearnStoreConfig.baseUrl(context) }
-            )::questions
+            purchasedQuiz = { learnStore.questions() },
+            purchasedQuizFor = learnStore::questions,
+            purchasedAnswer = learnStore::recordAnswer
         )
     }
     val dispenserConfigRepository = remember { DispenserConfigRepository(PetMinDatabase.getInstance(context).dispenserConfigDao()) }
     val dispenserConnectionRepository = remember { Esp32ConnectionRepository(UnavailableEsp32Transport()) }
     val mealServoRepository = remember(mqttMonitor) {
         val db = PetMinDatabase.getInstance(context)
+        val localClaims = com.tecsup.petmin.data.AndroidFreeQuizOpeningClaims(context)
         com.tecsup.petmin.data.MealServoRepository(db.mealServoDao(), db.feedingOccurrenceDao(), db.feedingScheduleDao(), mqttMonitor.repository,
-            freeQuizClaims = com.tecsup.petmin.data.AndroidFreeQuizOpeningClaims(context))
+            freeQuizClaims = com.tecsup.petmin.data.FreeQuizOpeningClaims { id -> learnStore.claimFreeOpening(id) && localClaims.claim(id) })
     }
     val factory = remember(repository, feedingMissionRepository, reminderScheduler, learnRepository, dispenserConfigRepository, dispenserConnectionRepository) {
         PetMinViewModelFactory(repository, feedingMissionRepository, reminderScheduler, learnRepository, dispenserConfigRepository, dispenserConnectionRepository, mealServoRepository)
@@ -1594,7 +1597,7 @@ private fun LearningGameScreen(
     if (state.mission == null || state.mission.missionStatus == "COMPLETED") {
         Button(
             onClick = onNewQuiz,
-            enabled = !state.isGeneratingQuiz && !state.missionSaving && !state.servoInProgress && !testInProgress,
+            enabled = !state.isGeneratingQuiz && !state.missionSaving && !state.servoInProgress && !state.quizAnswerSaving && !testInProgress,
             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("newFreeQuiz")
         ) {
             Icon(Icons.Filled.SportsEsports, contentDescription = null)
@@ -1627,6 +1630,11 @@ private fun LearningGameScreen(
             val quizPassed = quizQuestionIndex == questions.lastIndex && state.quizAnswered && state.quizCorrect == true
             val quizFinished = quizPassed && (state.mission == null || state.mission.missionStatus == "COMPLETED")
             state.quizNotice?.let { FeedbackText(it) }
+            if (state.quizAnswerSaving) LinearProgressIndicator(Modifier.fillMaxWidth())
+            state.quizAnswerError?.let {
+                FeedbackText(it, isError = true)
+                OutlinedButton(onClick = onQuizRetrySave, enabled = !state.quizAnswerSaving && !testInProgress) { Text("Reintentar guardar respuesta") }
+            }
             if (state.mission == null && (!quizFinished || state.canCheckFreeOpening)) {
                 QuizCard(color = PetSky) {
                     Text("Completa las cinco respuestas correctas para abrir la porción elegida. Esta apertura es adicional a las comidas programadas.",
@@ -1697,13 +1705,16 @@ private fun LearningGameScreen(
                         }
                     }
                     Text(quizQuestion.prompt, style = MaterialTheme.typography.headlineSmall, color = PetText, fontWeight = FontWeight.ExtraBold)
+                    if (quizQuestion.source?.learnAttemptId != null && state.quizAnswered) {
+                        Text("Usada · guardada en tu cuenta", style = MaterialTheme.typography.labelMedium, color = PetSecondaryText)
+                    }
                     quizQuestion.options.forEachIndexed { index, option ->
                         val selected = state.quizSelectedAnswer == index
                         AnswerOption(
                             letter = ('A' + index).toString(),
                             text = option,
                             selected = selected,
-                            enabled = !state.quizAnswered && !state.missionSaving && !state.servoInProgress && !testInProgress,
+                            enabled = !state.quizAnswered && !state.missionSaving && !state.servoInProgress && !state.quizAnswerSaving && !testInProgress,
                             result = state.quizCorrect.takeIf { state.quizAnswered && selected }
                         ) { onQuizSelect(index) }
                     }

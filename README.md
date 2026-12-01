@@ -25,9 +25,9 @@ La aplicación está construida con Kotlin, Jetpack Compose y Material 3. La arq
 
 ## Paquetes de preguntas de PetMin Learn
 
-El juego obtiene cinco preguntas de los paquetes habilitados para la cuenta de Firebase en PetMin Learn. Esta integración incluye una tienda y un checkout **simulado**, sin cobros reales. La demo local usa el puerto 8081 y una base separada. Configura la conexión desde **Juego → Conectar con PetMin Learn** y usa la misma cuenta en la tienda. Sin un paquete aprobado, el servidor deniega las preguntas; no se usan preguntas locales para ocultar el fallo.
+El juego obtiene cinco preguntas nuevas de PetMin Learn para la cuenta de Firebase. Cada cuenta empieza con 45 preguntas gratuitas y puede habilitar paquetes de prueba organizados por curso, tema y subtema; los paquetes nuevos requieren 150 preguntas aprobadas del mismo tema. Responder marca una pregunta como usada, sin repetirla en retos nuevos. Las cuatro alternativas se mezclan sin repetir consecutivamente la posición correcta ni usar un ciclo fijo. Las compras siguen siendo **simuladas**, sin cobros reales.
 
-Consulta [la guía de vinculación y pruebas](docs/petmin-learn.md) para crear un paquete, simular la compra y preparar el teléfono por USB o el emulador. Los retos anteriores conservan sus preguntas y la compra no acciona el ESP32.
+Consulta [el marketplace y su publicación](docs/petmin-learn-marketplace.md) para las reglas, los archivos modificados, las pruebas y los comandos de actualización del servidor. Los retos anteriores conservan sus preguntas y la compra no acciona el ESP32. El agotamiento de preguntas no cambia el respaldo por horario confirmado en la placa.
 
 ## Tutor Ollama
 

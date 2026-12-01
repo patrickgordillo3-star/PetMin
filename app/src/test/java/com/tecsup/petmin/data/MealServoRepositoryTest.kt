@@ -232,6 +232,18 @@ class MealServoRepositoryTest {
         assertEquals(2, f.claimedFreeQuizzes.size)
     }
 
+    @Test fun remoteFreeQuizUsesItsSharedServerIdentityForTheOpeningReservation() = runTest {
+        val f = Fixture()
+        val attempt = "489fa8b6-4087-4e43-aa70-55fe91ae4f64"
+        f.generatedQuestions = f.generatedQuestions.mapIndexed { index, q -> q.copy(learnAttemptId = attempt, learnQuestionId = index + 1L) }
+        val vm = f.viewModel()
+        vm.startRandomQuiz()
+        vm.selectFreeQuizPortion(40)
+        careQuizQuestions.forEach { vm.selectQuizAnswer(it.correctAnswer); vm.nextQuizQuestion() }
+        assertEquals(setOf(attempt), f.claimedFreeQuizzes)
+        assertEquals(1, f.mqtt.calls)
+    }
+
     @Test fun persistedClaimPreventsDuplicateEvenWithAnotherRepository() = runTest {
         val f = Fixture().apply { completed() }
         f.service.openForCompletedMission(f.id)

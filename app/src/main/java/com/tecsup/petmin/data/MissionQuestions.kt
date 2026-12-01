@@ -12,7 +12,7 @@ object MissionQuestions {
         validate(questions)
         val buffer = ByteArrayOutputStream()
         DataOutputStream(buffer).use { output ->
-            output.writeInt(2)
+            output.writeInt(3)
             questions.forEach { question ->
                 output.writeUTF(question.topic)
                 output.writeUTF(question.prompt)
@@ -20,6 +20,9 @@ object MissionQuestions {
                 question.options.forEach(output::writeUTF)
                 output.writeInt(question.correctAnswer)
                 output.writeUTF(question.explanation)
+                output.writeBoolean(question.learnAttemptId != null)
+                question.learnAttemptId?.let { output.writeUTF(it); output.writeLong(checkNotNull(question.learnQuestionId)) }
+                output.writeBoolean(question.answeredCorrectly)
             }
         }
         val bytes = buffer.toByteArray()
@@ -39,14 +42,19 @@ object MissionQuestions {
         }
         return DataInputStream(ByteArrayInputStream(bytes)).use { input ->
             val version = input.readInt()
-            require(version in 1..2)
+            require(version in 1..3)
             val questions = List(5) {
                 val topic = input.readUTF()
                 val prompt = input.readUTF()
                 val count = if (version == 1) 3 else input.readInt()
                 require(count in 3..4)
                 val options = List(count) { input.readUTF() }
-                OllamaQuizQuestion(topic, prompt, options, input.readInt(), input.readUTF())
+                val correct = input.readInt()
+                val explanation = input.readUTF()
+                val attempt = if (version >= 3 && input.readBoolean()) input.readUTF() else null
+                val questionId = if (attempt != null) input.readLong() else null
+                val answered = version >= 3 && input.readBoolean()
+                OllamaQuizQuestion(topic, prompt, options, correct, explanation, attempt, questionId, answered)
             }
             require(input.available() == 0)
             validate(questions)

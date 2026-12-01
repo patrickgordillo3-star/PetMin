@@ -9,6 +9,9 @@ import kotlinx.coroutines.withContext
 import okhttp3.*
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.json.JSONArray
+import org.json.JSONObject
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
@@ -21,8 +24,9 @@ class LearnStoreRepository(
         .readTimeout(20, TimeUnit.SECONDS).callTimeout(25, TimeUnit.SECONDS)
         .followRedirects(false).followSslRedirects(false).build()
 ) {
-    suspend fun questions(): List<OllamaQuizQuestion> = withContext(Dispatchers.IO) {
-        val endpoint = (baseUrl().trimEnd('/') + "/api/v1/mobile/quiz").toHttpUrl()
+    suspend fun questions(scope: String = "free", fresh: Boolean = false): List<OllamaQuizQuestion> = withContext(Dispatchers.IO) {
+        val endpoint = (baseUrl().trimEnd('/') + "/api/v1/mobile/quiz").toHttpUrl().newBuilder()
+            .addQueryParameter("scope", scope).addQueryParameter("fresh", fresh.toString()).build()
         suspend fun request(force: Boolean): Pair<Int, String> {
             val credential = token(force)
             val call = client.newCall(Request.Builder().url(endpoint).header("Authorization", "Bearer $credential").build())
@@ -55,8 +59,48 @@ class LearnStoreRepository(
             200 -> parseQuestions(result.second)
             401 -> throw OllamaChatException("La sesión no fue aceptada por PetMin Learn. Vuelve a iniciar sesión con la misma cuenta.")
             403 -> throw OllamaChatException("Tu cuenta aún no tiene un paquete habilitado. Completa una compra de prueba en PetMin Learn con el mismo correo y vuelve a intentarlo.")
+            409 -> throw OllamaChatException("No hay cinco preguntas nuevas disponibles. Termina tus retos pendientes o consulta tus preguntas usadas y los paquetes en PetMin Learn.")
+            503 -> throw OllamaChatException("El banco gratuito aún no tiene 45 preguntas aprobadas disponibles. Consulta al administrador de PetMin Learn.")
             else -> throw OllamaChatException("PetMin Learn no pudo preparar el juego. Comprueba que el servidor esté actualizado y en modo de prueba.")
         }
+    }
+
+    suspend fun recordAnswer(question: OllamaQuizQuestion, selected: Int): Unit = withContext(Dispatchers.IO) {
+        val attempt = question.learnAttemptId ?: throw OllamaChatException("Actualiza el servidor para registrar las preguntas usadas.")
+        val body = JSONObject().put("attemptId", attempt).put("questionId", checkNotNull(question.learnQuestionId))
+            .put("selectedAnswer", selected).toString()
+        suspend fun request(force: Boolean): Pair<Int, String> {
+            val credential = token(force)
+            val call = client.newCall(Request.Builder().url((baseUrl().trimEnd('/') + "/api/v1/mobile/answers").toHttpUrl())
+                .header("Authorization", "Bearer $credential").post(body.toRequestBody("application/json".toMediaType())).build())
+            return suspendCancellableCoroutine { continuation ->
+                continuation.invokeOnCancellation { call.cancel() }
+                call.enqueue(object : Callback {
+                    override fun onFailure(call: Call, e: IOException) {
+                        if (continuation.isActive) continuation.resumeWithException(OllamaChatException("No se pudo guardar la respuesta. Revisa Internet y reintenta; no se avanzó de pregunta."))
+                    }
+                    override fun onResponse(call: Call, response: Response) {
+                        response.use {
+                            try {
+                                val source = checkNotNull(it.body).source()
+                                require(!source.request(131_073))
+                                val result = it.code to source.readUtf8()
+                                if (continuation.isActive) continuation.resume(result)
+                            } catch (_: Exception) {
+                                if (continuation.isActive) continuation.resumeWithException(OllamaChatException("No se pudo leer la confirmación de la respuesta."))
+                            }
+                        }
+                    }
+                })
+            }
+        }
+        var result = request(false)
+        if (result.first == 401) result = request(true)
+        if (result.first != 200) throw OllamaChatException(if (result.first == 409) "El reto fue reemplazado o la pregunta ya se usó en otro reto. Abre un nuevo reto libre." else "No se pudo guardar la respuesta en PetMin Learn. Reintenta con la misma cuenta.")
+        try {
+            val receipt = JSONObject(result.second)
+            require(receipt.getString("status") == "USADA" && receipt.getBoolean("correct") == (selected == question.correctAnswer))
+        } catch (_: Exception) { throw OllamaChatException("La confirmación no coincide con la pregunta. Actualiza PetMin Learn.") }
     }
 
     internal fun parseQuestions(body: String): List<OllamaQuizQuestion> {
@@ -66,17 +110,43 @@ class LearnStoreRepository(
             val questions = List(5) { index ->
                 val value = values.getJSONObject(index)
                 val options = value.getJSONArray("options")
-                require(options.length() in 3..4)
+                require(options.length() == 4)
                 val choices = List(options.length()) { options.getString(it) }
                 val correct = value.getInt("correctAnswer")
                 require(correct in choices.indices && choices.distinct().size == choices.size && choices.all { it.isNotBlank() && it.length <= 4_000 })
-                val question = OllamaQuizQuestion(value.getString("topic"), value.getString("prompt"), choices, correct, value.getString("explanation"))
+                val attempt = value.optString("attemptId").takeIf { it.isNotBlank() }
+                if (attempt != null) require(java.util.UUID.fromString(attempt).toString() == attempt && value.getLong("id") > 0)
+                val question = OllamaQuizQuestion(value.getString("topic"), value.getString("prompt"), choices, correct, value.getString("explanation"),
+                    attempt, if (attempt != null) value.getLong("id") else null, value.optBoolean("answeredCorrectly", false))
                 require(listOf(question.topic, question.prompt, question.explanation).all { it.isNotBlank() && it.length <= 4_000 })
                 question
             }
             require(questions.map { it.prompt }.distinct().size == 5)
+            val tracked = questions.filter { it.learnAttemptId != null }
+            require(tracked.isEmpty() || (tracked.size == 5 && tracked.map { it.learnAttemptId }.distinct().size == 1 &&
+                tracked.map { it.learnQuestionId }.distinct().size == 5 && tracked.zipWithNext().all { (a, b) -> a.correctAnswer != b.correctAnswer }))
             return questions
         } catch (_: Exception) { throw OllamaChatException("El paquete no contiene cinco preguntas válidas. Revisa su contenido en PetMin Learn.") }
+    }
+
+    suspend fun claimFreeOpening(attemptId: String): Boolean = withContext(Dispatchers.IO) {
+        require(java.util.UUID.fromString(attemptId).toString() == attemptId)
+        var refreshed = false
+        while (true) {
+            val credential = token(refreshed)
+            val request = Request.Builder().url((baseUrl().trimEnd('/') + "/api/v1/mobile/quizzes/$attemptId/opening-claim").toHttpUrl())
+                .header("Authorization", "Bearer $credential").post("{}".toRequestBody("application/json".toMediaType())).build()
+            client.newCall(request).execute().use { response ->
+                if (response.code == 401 && !refreshed) { refreshed = true }
+                else {
+                    if (response.code != 200) throw OllamaChatException("No se pudo reservar la apertura de este reto en PetMin Learn.")
+                    val source = checkNotNull(response.body).source()
+                    require(!source.request(131_073))
+                    return@withContext JSONObject(source.readUtf8()).getBoolean("claimed")
+                }
+            }
+        }
+        @Suppress("UNREACHABLE_CODE") false
     }
 }
 
