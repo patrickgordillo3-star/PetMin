@@ -21,6 +21,7 @@ class AuthViewModelTest {
     @Test fun missingConfigurationNeverCreatesAFakeSession() = runTest {
         val repository = FakeAuth().apply { sessions.value = AccountSession(false) }
         val model = AuthViewModel(repository, FakeData())
+        runCurrent()
         model.email("adult@example.test")
         model.password("Password-123")
         model.submit()
@@ -34,6 +35,7 @@ class AuthViewModelTest {
         val repository = FakeAuth()
         val data = FakeData()
         val model = AuthViewModel(repository, data)
+        runCurrent()
         model.changeMode(AuthMode.CREATE_ACCOUNT)
         model.email(" adult@example.test ")
         model.password("Password-123")
@@ -43,6 +45,7 @@ class AuthViewModelTest {
         assertEquals(0, repository.calls)
         model.confirmation("Password-123")
         model.submit()
+        runCurrent()
         assertEquals(1, repository.creations)
         assertEquals("adult@example.test", repository.lastEmail)
         assertEquals("account-A", model.state.value.user?.uid)
@@ -54,6 +57,7 @@ class AuthViewModelTest {
     @Test fun repeatedSubmitDuringNetworkRequestSendsOnlyOneLogin() = runTest {
         val repository = FakeAuth().apply { gate = CompletableDeferred() }
         val model = AuthViewModel(repository, FakeData())
+        runCurrent()
         model.email("adult@example.test")
         model.password("secret")
         model.submit()
@@ -69,6 +73,7 @@ class AuthViewModelTest {
     @Test fun networkFailureLeavesTheUserSignedOutAndAllowsRetry() = runTest {
         val repository = FakeAuth().apply { failure = AuthFailure("Sin Internet") }
         val model = AuthViewModel(repository, FakeData())
+        runCurrent()
         model.email("adult@example.test")
         model.password("secret")
         model.submit()
@@ -76,6 +81,7 @@ class AuthViewModelTest {
         assertEquals("Sin Internet", model.state.value.error)
         repository.failure = null
         model.submit()
+        runCurrent()
         assertNotNull(model.state.value.user)
         assertNull(model.state.value.error)
     }
@@ -83,6 +89,7 @@ class AuthViewModelTest {
     @Test fun passwordRecoveryDoesNotAuthenticateOrClaimAnAccountExists() = runTest {
         val repository = FakeAuth()
         val model = AuthViewModel(repository, FakeData())
+        runCurrent()
         model.changeMode(AuthMode.RESET_PASSWORD)
         model.email("adult@example.test")
         model.submit()
@@ -95,16 +102,19 @@ class AuthViewModelTest {
         val repository = FakeAuth().apply { sessions.value = AccountSession(true, AccountUser("account-A", "adult@example.test")) }
         val data = FakeData()
         val model = AuthViewModel(repository, data)
+        runCurrent()
         val accountModel = ClearedModel()
         model.email("private@example.test")
         model.accountStoreOwner.viewModelStore.put("private-conversation", accountModel)
         assertEquals("account-A", model.state.value.user?.uid)
         model.signOut()
+        runCurrent()
         assertNull(model.state.value.user)
         assertNull(data.active)
         assertEquals("", model.state.value.email)
         assertTrue(accountModel.cleared)
         repository.sessions.value = AccountSession(true, AccountUser("account-B", "other@example.test"))
+        runCurrent()
         assertEquals("account-B", data.active)
         assertNull(model.accountStoreOwner.viewModelStore["private-conversation"])
     }
@@ -114,6 +124,7 @@ class AuthViewModelTest {
         val model = AuthViewModel(repository, object : AccountDataSession {
             override suspend fun useAccount(uid: String?) { error("Storage unavailable") }
         })
+        runCurrent()
         assertNull(model.state.value.user)
         assertNotNull(model.state.value.error)
         assertFalse(model.state.value.checkingSession)
@@ -121,6 +132,7 @@ class AuthViewModelTest {
 
     @Test fun switchingFormsClearsSecretsAndErrors() = runTest {
         val model = AuthViewModel(FakeAuth(), FakeData())
+        runCurrent()
         model.password("temporary-secret")
         model.confirmation("temporary-secret")
         model.submit()
@@ -128,6 +140,81 @@ class AuthViewModelTest {
         assertEquals("", model.state.value.password)
         assertEquals("", model.state.value.confirmation)
         assertNull(model.state.value.error)
+    }
+
+    @Test fun localPreparationCanRetryWithoutCreatingOrSigningInAgain() = runTest {
+        val repository = FakeAuth().apply { sessions.value = AccountSession(true, AccountUser("account-A", "adult@example.test")) }
+        var failStorage = true
+        val model = AuthViewModel(repository, object : AccountDataSession {
+            override suspend fun useAccount(uid: String?) { if (failStorage) error("Storage unavailable") }
+        })
+        runCurrent()
+        assertTrue(model.state.value.canRetrySession)
+        assertNull(model.state.value.user)
+        model.email("another@example.test")
+        model.password("Password-123")
+        model.submit()
+        assertEquals(0, repository.calls)
+        failStorage = false
+        model.retrySession()
+        runCurrent()
+        assertEquals("account-A", model.state.value.user?.uid)
+        assertFalse(model.state.value.canRetrySession)
+        assertNull(model.state.value.error)
+        assertEquals(0, repository.creations)
+        assertEquals(0, repository.calls)
+    }
+
+    @Test fun registrationBlocksDuplicateRequestsAndReturnsToSignInAfterSignOut() = runTest {
+        val repository = FakeAuth().apply { gate = CompletableDeferred() }
+        val model = AuthViewModel(repository, FakeData())
+        runCurrent()
+        model.changeMode(AuthMode.CREATE_ACCOUNT)
+        model.email("adult@example.test")
+        model.password("Password-123")
+        model.confirmation("Password-123")
+        model.submit()
+        model.submit()
+        assertEquals(1, repository.creations)
+        assertTrue(model.state.value.busy)
+        repository.gate!!.complete(Unit)
+        advanceUntilIdle()
+        assertNotNull(model.state.value.user)
+        model.signOut()
+        runCurrent()
+        assertEquals(AuthMode.SIGN_IN, model.state.value.mode)
+        assertNull(model.state.value.user)
+        assertEquals("", model.state.value.password)
+    }
+
+    @Test fun failedLocalPreparationKeepsObservingAccountChanges() = runTest {
+        val repository = FakeAuth().apply { sessions.value = AccountSession(true, AccountUser("account-A", "adult@example.test")) }
+        val data = object : AccountDataSession {
+            override suspend fun useAccount(uid: String?) { if (uid == "account-A") error("Storage unavailable") }
+        }
+        val model = AuthViewModel(repository, data)
+        runCurrent()
+        assertTrue(model.state.value.canRetrySession)
+        repository.sessions.value = AccountSession(true, AccountUser("account-B", "other@example.test"))
+        runCurrent()
+        assertEquals("account-B", model.state.value.user?.uid)
+        assertFalse(model.state.value.canRetrySession)
+    }
+
+    @Test fun oversizedCredentialsAreRejectedInsteadOfSilentlyTruncated() = runTest {
+        val repository = FakeAuth()
+        val model = AuthViewModel(repository, FakeData())
+        runCurrent()
+        model.email("adult@example.test")
+        model.password("x".repeat(129))
+        model.submit()
+        assertNotNull(model.state.value.error)
+        assertEquals(0, repository.calls)
+        model.password("Password-123")
+        model.email("a".repeat(254) + "@example.test")
+        model.submit()
+        assertNotNull(model.state.value.error)
+        assertEquals(0, repository.calls)
     }
 
     private class ClearedModel : ViewModel() {

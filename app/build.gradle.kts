@@ -4,6 +4,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.google.services)
 }
 
 val petMinLocalProperties = Properties().apply {
@@ -11,9 +12,9 @@ val petMinLocalProperties = Properties().apply {
     if (propertiesFile.isFile) propertiesFile.inputStream().use { load(it) }
 }
 
-// Keep local builds reviewable before the real Firebase project is supplied.
-// Authentication shows a configuration error rather than simulating accounts.
-if (file("google-services.json").isFile) apply(plugin = "com.google.gms.google-services")
+check(file("google-services.json").isFile) {
+    "Falta app/google-services.json. Restaura la configuracion Android de Firebase incluida en PetMin antes de compilar."
+}
 
 fun buildConfigString(value: String): String =
     "\"${value.replace("\\", "\\\\").replace("\"", "\\\"")}\""
@@ -28,8 +29,8 @@ android {
         applicationId = "com.tecsup.petmin"
         minSdk = 24
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1.0"
 
         buildConfigField(
             "String",

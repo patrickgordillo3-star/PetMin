@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "192680153136",
+    "project_id": "petmin-eb99b",
+    "storage_bucket": "petmin-eb99b.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:192680153136:android:8524765ae759d310439df5",
+        "android_client_info": {
+          "package_name": "com.tecsup.petmin"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAGood45DHINf09tDpDjxXafyOhtomNRYk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

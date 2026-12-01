@@ -37,7 +37,11 @@ fun AuthenticationGate(content: @Composable (AccountUser, () -> Unit) -> Unit) {
                 Text("Preparando tu sesión…")
             }
         }
-        user == null -> AuthenticationScreen(state, auth::email, auth::password, auth::confirmation, auth::changeMode, auth::submit)
+        user == null -> AuthenticationScreen(
+            state, auth::email, auth::password, auth::confirmation, auth::changeMode, auth::submit,
+            onRetrySession = auth::retrySession,
+            hasExistingLocalData = context.getDatabasePath("petmin.db").exists() && AccountStorage.legacyOwner(context) == null
+        )
         else -> key(user.uid) {
             // User-specific ViewModels, conversations and connections never survive sign-out.
             CompositionLocalProvider(LocalViewModelStoreOwner provides auth.accountStoreOwner) { content(user, auth::signOut) }

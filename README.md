@@ -2,7 +2,7 @@
 
 La entrada a la app incluye **iniciar sesión, crear cuenta y recuperar contraseña** con Firebase Authentication. Una persona adulta administra la cuenta. La sesión se conserva con el SDK y se puede cerrar desde el icono de persona en la cabecera. Los perfiles, horarios y puntos siguen guardados en Room por cuenta y dispositivo; iniciar sesión en otro teléfono no los sincroniza. La primera cuenta que entre conserva los datos anteriores de esta instalación.
 
-Configuración, separación de datos y comprobaciones: [Cuentas de PetMin](docs/autenticacion.md). `app/google-services.json` es configuración local excluida de Git; el proveedor de correo y contraseña debe estar habilitado en Firebase.
+Configuración, separación de datos y comprobaciones: [Cuentas de PetMin](docs/autenticacion.md). El repositorio incluye `app/google-services.json`, la configuración de cliente Android del proyecto Firebase `petmin-eb99b`, para que las compilaciones desde GitHub tengan el mismo servicio de cuentas. No contiene claves administrativas ni contraseñas. El proveedor de correo y contraseña debe estar habilitado en Firebase. Descarga el APK actualizado desde **Releases**, no desde una copia anterior compartida fuera de la versión publicada.
 
 <img src="app/src/main/res/drawable-nodpi/petmin_logo.png" alt="Logo oficial de PetMin" width="180" />
 

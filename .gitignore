@@ -16,6 +16,9 @@ captures/
 secrets.properties
 keystore.properties
 google-services.json
+# Firebase Android client identifiers are intentionally shared by all PetMin builds.
+# Administrative credentials, service accounts and private keys remain excluded.
+!app/google-services.json
 credentials.json
 *.jks
 *.keystore

@@ -34,15 +34,15 @@ class FirebaseAuthRepository(context: Context) : AuthRepository {
         }
     }
 
-    override suspend fun signIn(email: String, password: String) = perform {
+    override suspend fun signIn(email: String, password: String) = perform(AuthMode.SIGN_IN) {
         service().signInWithEmailAndPassword(email.trim(), password).awaitResult()
     }
 
-    override suspend fun createAccount(email: String, password: String) = perform {
+    override suspend fun createAccount(email: String, password: String) = perform(AuthMode.CREATE_ACCOUNT) {
         service().createUserWithEmailAndPassword(email.trim(), password).awaitResult()
     }
 
-    override suspend fun resetPassword(email: String) = perform {
+    override suspend fun resetPassword(email: String) = perform(AuthMode.RESET_PASSWORD) {
         service().sendPasswordResetEmail(email.trim()).awaitResult()
     }
 
@@ -50,7 +50,7 @@ class FirebaseAuthRepository(context: Context) : AuthRepository {
 
     private fun service() = auth ?: throw AuthFailure("Firebase todavía no está configurado para esta app.")
 
-    private suspend fun perform(block: suspend () -> Any?) {
+    private suspend fun perform(mode: AuthMode, block: suspend () -> Any?) {
         try { block() }
         catch (e: CancellationException) { throw e }
         catch (e: AuthFailure) { throw e }
@@ -63,7 +63,11 @@ class FirebaseAuthRepository(context: Context) : AuthRepository {
                     "ERROR_WEAK_PASSWORD" -> "La contraseña no cumple los requisitos del servicio. Usa una más larga con letras y números."
                     "ERROR_USER_DISABLED" -> "Esta cuenta está deshabilitada. Contacta con la persona responsable de PetMin."
                     "ERROR_OPERATION_NOT_ALLOWED", "ERROR_CONFIGURATION_NOT_FOUND", "ERROR_INVALID_API_KEY", "ERROR_APP_NOT_AUTHORIZED", "ERROR_INVALID_APP_CREDENTIAL" -> "El servicio de cuentas no está habilitado correctamente. Revisa la configuración de Firebase."
-                    else -> "No se pudo iniciar sesión. Revisa el correo y la contraseña, o recupera el acceso."
+                    else -> when (mode) {
+                        AuthMode.CREATE_ACCOUNT -> "No se pudo crear la cuenta. Revisa el correo y la contraseña. Si ya tienes cuenta, elige Iniciar sesión."
+                        AuthMode.RESET_PASSWORD -> "No se pudo solicitar el enlace. Revisa el correo y vuelve a intentarlo."
+                        AuthMode.SIGN_IN -> "No se pudo iniciar sesión. Revisa el correo y la contraseña, o recupera el acceso."
+                    }
                 }
                 else -> "No se pudo completar la operación. Inténtalo de nuevo."
             }
