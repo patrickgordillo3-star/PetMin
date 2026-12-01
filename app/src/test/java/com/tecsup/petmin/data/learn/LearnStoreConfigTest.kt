@@ -4,6 +4,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LearnStoreConfigTest {
+    @Test fun migratesPreviousUsbAndEmulatorDefaultsToThePublicServer() {
+        listOf(null, LearnStoreConfig.USB, LearnStoreConfig.EMULATOR, LearnStoreConfig.USB + "/").forEach {
+            assertEquals(LearnStoreConfig.SERVER, LearnStoreConfig.migrateLocalDefault(it))
+        }
+        assertEquals("https://school.example.test", LearnStoreConfig.migrateLocalDefault("https://school.example.test"))
+        assertEquals(LearnStoreConfig.SERVER, LearnStoreConfig.normalize(LearnStoreConfig.SERVER, false))
+    }
     @Test fun acceptsHttpsAndLocalDebugConnections() {
         assertEquals("https://learn.example.test", LearnStoreConfig.normalize(" https://learn.example.test/ ", false))
         assertEquals(LearnStoreConfig.USB, LearnStoreConfig.normalize(LearnStoreConfig.USB, true))

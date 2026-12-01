@@ -413,8 +413,13 @@ private fun PetMinApp(
             profileViewModel = profileViewModel,
             feedingViewModel = feedingViewModel,
             onRequestNotifications = {
-                if (Build.VERSION.SDK_INT >= 33) notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                else feedingViewModel.rescheduleReminders()
+                if (Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(context,
+                    Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    runCatching { context.startActivity(com.tecsup.petmin.data.FeedingNotificationAccess.notificationSettings(context)) }
+                        .onFailure { feedingViewModel.rescheduleReminders() }
+                }
             },
             learnState = learnState,
             learnViewModel = learnViewModel,
@@ -550,6 +555,7 @@ private fun ScreenContent(
                 onDelete = feedingViewModel::deleteSchedule,
                 onActiveChange = feedingViewModel::setScheduleActive,
                 onRequestNotifications = onRequestNotifications,
+                onRefreshReminders = feedingViewModel::rescheduleReminders,
                 onRetryLoad = feedingViewModel::retryLoading,
                 onCancel = feedingViewModel::cancelEditing,
                 onPlanCount = feedingViewModel::chooseMealCount,
@@ -736,6 +742,7 @@ private fun FeedingScreen(
     onActiveChange: (FeedingScheduleEntity, Boolean) -> Unit,
     onRequestNotifications: () -> Unit,
     onRetryLoad: () -> Unit,
+    onRefreshReminders: () -> Unit,
     onCancel: () -> Unit,
     onPlanCount: (Int) -> Unit,
     onPlanCustomize: () -> Unit,
@@ -823,7 +830,8 @@ private fun FeedingScreen(
                 Spacer(Modifier.width(8.dp))
                 Text("Programar comida", fontWeight = FontWeight.Bold)
             }
-            OutlinedButton(onClick = onRequestNotifications, modifier = Modifier.fillMaxWidth()) { Text("Activar avisos educativos") }
+            com.tecsup.petmin.ui.components.FeedingNotificationSettings(onRequestNotifications,
+                onRefresh = onRefreshReminders)
         }
     }
     if (state.isLoading) CircularProgressIndicator(color = PetBlue)

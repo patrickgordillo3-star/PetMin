@@ -255,7 +255,10 @@ class FeedingViewModel(
                 repository.saveFeedingPlan(schedules, removedIds)
             }.onSuccess { saved ->
                 removedIds.forEach(::cancelReminder)
-                val remindersAvailable = saved.filter { it.isActive }.map { scheduleReminder(it) }.all { it }
+                val remindersAvailable = saved.filter { it.isActive }.map {
+                    if (current.schedules.any { old -> old.id == it.id }) cancelReminder(it.id)
+                    scheduleReminder(it)
+                }.all { it }
                 saved.filterNot { it.isActive }.forEach { cancelReminder(it.id) }
                 _uiState.value = _uiState.value.copy(
                     isPlanOpen = false,
@@ -335,9 +338,18 @@ class FeedingViewModel(
         historyJob?.cancel()
         missionRepository?.let { missions ->
             historyJob = viewModelScope.launch {
+                val dismissedReminders = mutableSetOf<String>()
                 flow { emitAll(missions.observeAllOccurrences()) }
                     .catch { _uiState.value = _uiState.value.copy(historyErrorMessage = "No se pudo cargar el progreso de los retos.") }
-                    .collect { rows -> _uiState.value = _uiState.value.copy(missionHistory = rows, historyErrorMessage = null) }
+                    .collect { rows ->
+                        _uiState.value = _uiState.value.copy(missionHistory = rows, historyErrorMessage = null)
+                        rows.filter { it.missionStatus == "COMPLETED" }.forEach {
+                            val key = "${it.occurrenceId}:${it.scheduledAtEpochMillis}"
+                            if (key !in dismissedReminders && runCatching {
+                                reminderScheduler.dismissOccurrence(it.scheduleId, it.scheduledAtEpochMillis)
+                            }.isSuccess) dismissedReminders += key
+                        }
+                    }
             }
         }
     }
@@ -454,6 +466,7 @@ class FeedingViewModel(
                         )
                         repository.saveFeedingSchedule(schedule)
                     }.onSuccess { saved ->
+                        if (current.editingId != null && saved.isActive) cancelReminder(saved.id)
                         val reminderScheduled = if (saved.isActive) scheduleReminder(saved) else { cancelReminder(saved.id); true }
                         _uiState.value = _uiState.value.copy(
                             time = "",

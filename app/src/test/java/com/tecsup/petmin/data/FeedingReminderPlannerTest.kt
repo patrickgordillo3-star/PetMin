@@ -128,6 +128,19 @@ class FeedingReminderPlannerTest {
         )
     }
 
+    @Test fun adultLeadTimeControlsBothTheEarlyNoticeAndItsOpeningWindow() {
+        val mealAt = calendar(2026, Calendar.JUNE, 19, 0, 15).timeInMillis
+        val now = calendar(2026, Calendar.JUNE, 18, 20, 0).timeInMillis
+        for (lead in listOf(0, 15, 30, 60, 120)) {
+            val schedule = FeedingScheduleEntity(timeMinutes = 15, amountGrams = null, portionLevel = 50,
+                notificationLeadMinutes = lead, isOneTime = true,
+                startDateEpochDay = FeedingCalendarPlanner.dateEpochDay(2026, Calendar.JUNE, 19))
+            assertEquals(mealAt - lead * 60_000L, FeedingReminderPlanner.next(schedule, now, zone).reminderAtEpochMillis)
+            assertFalse(FeedingReminderPlanner.canDeliver(schedule, mealAt, mealAt - lead * 60_000L - 1, zone))
+            assertTrue(FeedingReminderPlanner.canDeliver(schedule, mealAt, mealAt - lead * 60_000L, zone))
+        }
+    }
+
     private fun calendar(year: Int, month: Int, day: Int, hour: Int, minute: Int): Calendar = Calendar.getInstance(zone).apply {
         set(year, month, day, hour, minute, 0)
         set(Calendar.MILLISECOND, 0)

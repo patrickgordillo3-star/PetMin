@@ -28,22 +28,45 @@ class PetMinReminderScheduler(private val context: Context) : FeedingReminderSch
             FeedingReminderPlanner.nextToNotify(schedule, nowEpochMillis,
                 FeedingReminderDeliveryStore(context, accountUid).lastNotifiedAt(schedule.id))
         }.getOrElse {
-            cancel(schedule.id)
+            cancelAlarm(schedule.id)
             return true
         }
         val pending = alarmPendingIntent(schedule.id, planned.scheduledAtEpochMillis, schedule.amountGrams)
         val alarmManager = context.getSystemService(AlarmManager::class.java)
-        alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, planned.reminderAtEpochMillis, pending)
+        if (FeedingNotificationAccess.exactAlarmsAllowed(context)) {
+            try {
+                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, planned.reminderAtEpochMillis, pending)
+            } catch (_: SecurityException) {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, planned.reminderAtEpochMillis, pending)
+            }
+        } else {
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, planned.reminderAtEpochMillis, pending)
+        }
         return true
     }
 
     override fun cancel(scheduleId: Long) {
-        val alarmManager = context.getSystemService(AlarmManager::class.java)
-        alarmManager.cancel(alarmPendingIntent(scheduleId, 0L, 0))
+        cancelAlarm(scheduleId)
+        accountUid?.let { uid ->
+            val manager = context.getSystemService(android.app.NotificationManager::class.java)
+            manager.activeNotifications.filter { it.tag == FeedingNotificationPolicy.tag(uid, scheduleId) }
+                .forEach { manager.cancel(it.tag, it.id) }
+        }
     }
 
-    private fun canPostNotifications(): Boolean = NotificationManagerCompat.from(context).areNotificationsEnabled() &&
-        (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
+    internal fun cancelAlarm(scheduleId: Long) {
+        context.getSystemService(AlarmManager::class.java).cancel(alarmPendingIntent(scheduleId, 0L, 0))
+    }
+
+    override fun dismissOccurrence(scheduleId: Long, scheduledAt: Long) {
+        val uid = accountUid ?: return
+        val manager = NotificationManagerCompat.from(context)
+        val id = FeedingNotificationPolicy.id(uid, scheduleId, scheduledAt)
+        manager.cancel(FeedingNotificationPolicy.tag(uid, scheduleId), id)
+        manager.cancel(id) // Also retire an untagged reminder from the previous app version.
+    }
+
+    private fun canPostNotifications(): Boolean = FeedingNotificationAccess.notificationsEnabled(context)
 
     private fun alarmPendingIntent(scheduleId: Long, mealAt: Long, amount: Int?): PendingIntent {
         val intent = Intent(context, FeedingReminderReceiver::class.java).apply {
@@ -83,7 +106,8 @@ class FeedingReminderReceiver : android.content.BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 if (accountUid != com.tecsup.petmin.data.auth.AccountStorage.activeUid(context)) return@launch
-                val dao = PetMinDatabase.getInstance(context).feedingScheduleDao()
+                val database = PetMinDatabase.getInstance(context)
+                val dao = database.feedingScheduleDao()
                 val saved = dao.getById(scheduleId) ?: return@launch
                 if (!saved.isActive) return@launch
                 val now = System.currentTimeMillis()
@@ -91,18 +115,24 @@ class FeedingReminderReceiver : android.content.BroadcastReceiver() {
                     PetMinReminderScheduler(context).schedule(saved, now)
                     return@launch
                 }
-                if (!NotificationManagerCompat.from(context).areNotificationsEnabled() ||
-                    (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
-                ) {
+                val occurrence = database.feedingOccurrenceDao().get(FeedingOccurrenceEntity.idFor(scheduleId, scheduledAt))
+                if (!FeedingNotificationPolicy.shouldNotify(scheduledAt, now, occurrence?.missionStatus == "COMPLETED")) {
+                    FeedingReminderDeliveryStore(context, accountUid).deliverOnce(scheduleId, scheduledAt) { }
+                    val scheduler = PetMinReminderScheduler(context)
+                    scheduler.dismissOccurrence(scheduleId, scheduledAt)
+                    if (saved.isOneTime) scheduler.cancel(saved.id) else scheduler.schedule(saved, now)
+                    return@launch
+                }
+                if (!FeedingNotificationAccess.notificationsEnabled(context)) {
                     PetMinReminderScheduler(context).schedule(saved, now)
                     return@launch
                 }
                 FeedingReminderDeliveryStore(context, accountUid).deliverOnce(scheduleId, scheduledAt) {
-                    showNotification(context, accountUid, scheduleId, scheduledAt, saved.amountGrams, now)
+                    showNotification(context, accountUid, saved, scheduledAt, now)
                 }
                 // One-time meals consume their alarm; recurring routines plan their next selected day.
                 if (accountUid != com.tecsup.petmin.data.auth.AccountStorage.activeUid(context)) return@launch
-                if (saved.isOneTime) PetMinReminderScheduler(context).cancel(saved.id)
+                if (saved.isOneTime) PetMinReminderScheduler(context).cancelAlarm(saved.id)
                 else PetMinReminderScheduler(context).schedule(saved, now)
             } catch (failure: Exception) {
                 android.util.Log.w("PetMinReminder", "No se pudo comprobar el aviso guardado.", failure)
@@ -112,7 +142,9 @@ class FeedingReminderReceiver : android.content.BroadcastReceiver() {
         }
     }
 
-    private fun showNotification(context: Context, accountUid: String, scheduleId: Long, scheduledAt: Long, amount: Int?, now: Long) {
+    private fun showNotification(context: Context, accountUid: String, schedule: FeedingScheduleEntity, scheduledAt: Long, now: Long) {
+        val scheduleId = schedule.id
+        val amount = schedule.amountGrams
         if (accountUid != com.tecsup.petmin.data.auth.AccountStorage.activeUid(context)) return
         val manager = context.getSystemService(android.app.NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26) {
@@ -132,26 +164,30 @@ class FeedingReminderReceiver : android.content.BroadcastReceiver() {
             amount?.let { putExtra(PetMinReminderScheduler.EXTRA_MISSION_AMOUNT_GRAMS, it) }
             putExtra(PetMinReminderScheduler.EXTRA_SCHEDULE_ID, scheduleId)
         }
-        val occurrenceId = FeedingOccurrenceEntity.idFor(scheduleId, scheduledAt)
-        val occurrenceNotificationId = "$accountUid:$occurrenceId".hashCode()
+        val occurrenceNotificationId = FeedingNotificationPolicy.id(accountUid, scheduleId, scheduledAt)
         val contentIntent = PendingIntent.getActivity(context, occurrenceNotificationId, launch, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val time = java.text.SimpleDateFormat("dd/MM · HH:mm", java.util.Locale.getDefault()).format(java.util.Date(scheduledAt))
         val upcoming = now < scheduledAt
         val notification = NotificationCompat.Builder(context, PetMinReminderScheduler.CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification_petmin)
             .setContentTitle(if (upcoming) "¡Tu reto ya está listo!" else "¡Hay un reto listo!")
-            .setContentText(if (upcoming) "Ya puedes hacer el reto. La comida está programada para el $time." else "Llegó el horario de tu desafío del $time.")
+            .setContentText("${schedule.name} · $time. Toca para comenzar las preguntas.")
             .setStyle(NotificationCompat.BigTextStyle().bigText(
-                if (upcoming) "Ya puedes hacer el reto. La comida está programada para el $time. Ábrelo y aprende con tu familia. Completar el reto puede abrir esta comida antes; el horario confirmado queda como respaldo."
-                else "Abre PetMin y toca el botón «¡Reto listo!» para comenzar las preguntas con tu familia."
+                "${schedule.name} está programada para el $time. El reto ya está disponible: aprende con tu familia. " +
+                    "Completarlo puede solicitar la apertura de esta comida. Si el horario está confirmado en el ESP32, queda como respaldo automático."
             ))
+            .setColor(0xFF2166CE.toInt())
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .addAction(0, "Hacer el reto", contentIntent)
+            .setTimeoutAfter((FeedingNotificationPolicy.expiresAt(scheduledAt) - now).coerceAtLeast(1L))
             .setOnlyAlertOnce(true)
             .setContentIntent(contentIntent)
             .setAutoCancel(true)
             .build()
         if (accountUid == com.tecsup.petmin.data.auth.AccountStorage.activeUid(context) &&
             (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)) {
-            NotificationManagerCompat.from(context).notify(occurrenceNotificationId, notification)
+            NotificationManagerCompat.from(context).notify(FeedingNotificationPolicy.tag(accountUid, scheduleId), occurrenceNotificationId, notification)
         }
     }
 
@@ -160,7 +196,8 @@ class FeedingReminderReceiver : android.content.BroadcastReceiver() {
 class FeedingReminderRestoreReceiver : android.content.BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action !in setOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_TIME_CHANGED,
-                Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_MY_PACKAGE_REPLACED)) return
+                Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_MY_PACKAGE_REPLACED,
+                AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED)) return
         if (com.tecsup.petmin.data.auth.AccountStorage.activeUid(context) == null) return
         val pending = goAsync()
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {

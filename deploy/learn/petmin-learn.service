@@ -1,0 +1,27 @@
+[Unit]
+Description=PetMin Learn - banco de preguntas y tienda de prueba
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=petmin-learn
+Group=petmin-learn
+WorkingDirectory=/var/lib/petmin-learn
+EnvironmentFile=/etc/petmin-learn/server.env
+ExecStart=/usr/bin/java -Xms64m -Xmx512m -jar /opt/petmin-learn/petmin-learn.jar --spring.profiles.active=server
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+StateDirectory=petmin-learn
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/petmin-learn
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

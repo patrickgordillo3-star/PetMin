@@ -2,11 +2,23 @@
 
 El banco web permite publicar paquetes con preguntas aprobadas. La tienda identifica a la misma cuenta de Firebase que usa la app. El checkout **simula** una aprobación o rechazo: no hay tarjetas, cobros, pasarela ni pagos reales.
 
-## Demo local
+## Uso por Internet
+
+La tienda está publicada en [https://petmin-iot.duckdns.org/tienda](https://petmin-iot.duckdns.org/tienda). La administración de [paquetes](https://petmin-iot.duckdns.org/paquetes) y [preguntas](https://petmin-iot.duckdns.org/preguntas) requiere las credenciales administrativas definidas en el servidor. La tienda y la app usan la misma cuenta Firebase del comprador.
+
+El APK actualizado usa ese servidor HTTPS por defecto y migra una vez las direcciones antiguas de USB/emulador. En Juego → Conectar con PetMin Learn también puede seleccionarse **Usar servidor en Internet**. Después, Juego → Nuevo reto libre carga preguntas de los paquetes habilitados de la cuenta. Si aún no hay un paquete habilitado, completar una compra simulada en la tienda con la misma cuenta. No hay cobros reales.
+
+Este flujo funciona con Wi-Fi o datos móviles. No necesita túnel USB, emulador ni que la computadora local esté encendida. El servidor debe permanecer encendido y conectado. El banco de la demo local se migró al servidor conservando su base; el perfil público añade contraseña administrativa y mantiene Firebase para la API.
+
+Verificación externa del 1 de diciembre de 2026: tienda, configuración y catálogo HTTP 200; un paquete en el catálogo; API de preguntas sin token y rutas administrativas HTTP 401. Node-RED respondió HTTP 200 y MQTT 8883 completó TLS 1.2 con certificado validado. El APK se actualizó en el teléfono mediante `adb install -r`, sin desinstalación ni limpieza de datos. El usuario confirmó que el juego carga las preguntas después de desconectar el USB.
+
+Detalles de operación y despliegue en [la guía del servidor](petmin-learn-servidor.md).
+
+## Desarrollo local opcional
 
 La demo está preparada en **http://localhost:8081/tienda**. La administración de paquetes está en **http://localhost:8081/paquetes** y el banco de esta demo en **http://localhost:8081/preguntas**.
 
-El perfil `demo` utiliza `petminlearn-demo.mv.db`, separado de `petminlearn.mv.db`. La ejecución que ya ocupa 8080 y su base no se modificaron. El banco inicial se carga mediante las migraciones existentes; no se crean paquetes con nombres o precios inventados ni compras ficticias atribuidas a usuarios reales. El catálogo comienza vacío.
+El perfil `demo` utiliza `petminlearn-demo.mv.db`, separado de `petminlearn.mv.db`. El banco inicial se carga mediante las migraciones existentes; no se crean paquetes con nombres o precios inventados ni compras ficticias atribuidas a usuarios reales. Una base nueva comienza sin paquetes; los creados por el usuario se conservan.
 
 Para iniciar la demo cuando no esté ejecutándose, abre PowerShell en PetMin-Learn:
 
@@ -16,7 +28,7 @@ Para iniciar la demo cuando no esté ejecutándose, abre PowerShell en PetMin-Le
 
 El script toma la configuración pública del proyecto Firebase desde el archivo local ignorado `../PetMin/app/google-services.json`. La clave se pasa por una variable de entorno al servidor, sin escribirla en el código ni mostrarla en los logs. Usa Java 21 o posterior; el parámetro `-JavaHome` permite elegir su instalación.
 
-## Probar el recorrido
+## Probar el recorrido local de desarrollo
 
 1. En `/paquetes`, escribe el nombre, descripción, precio de referencia y moneda para la prueba. Selecciona al menos cinco preguntas aprobadas y crea el paquete.
 2. En `/tienda`, inicia sesión con **la misma cuenta de Firebase de PetMin Android**. No se envían contraseñas al servidor Learn: el SDK web las tramita con Firebase.
