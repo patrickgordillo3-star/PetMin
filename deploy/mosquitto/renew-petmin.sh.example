@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+expected='/etc/letsencrypt/live/@DOMAIN@'
+[[ ${RENEWED_LINEAGE:-} == "$expected" ]] || exit 0
+openssl x509 -in "$expected/cert.pem" -noout -checkhost '@DOMAIN@' >/dev/null
+openssl verify -CAfile /etc/ssl/certs/ca-certificates.crt -untrusted "$expected/chain.pem" \
+    -verify_hostname '@DOMAIN@' -show_chain "$expected/cert.pem" | grep -F 'ISRG Root X1' >/dev/null
+cert_key=$(openssl x509 -in "$expected/cert.pem" -pubkey -noout | openssl pkey -pubin -outform DER | sha256sum)
+private_key=$(openssl pkey -in "$expected/privkey.pem" -pubout -outform DER | sha256sum)
+[[ $cert_key == "$private_key" ]]
+cert_tmp="/etc/mosquitto/petmin/certs/.fullchain-$$"
+key_tmp="/etc/mosquitto/petmin/certs/.privkey-$$"
+trap 'rm -f -- "$cert_tmp" "$key_tmp"' EXIT
+install -o root -g mosquitto -m 640 "$expected/fullchain.pem" "$cert_tmp"
+install -o root -g mosquitto -m 640 "$expected/privkey.pem" "$key_tmp"
+mv -f -- "$cert_tmp" /etc/mosquitto/petmin/certs/fullchain.pem
+mv -f -- "$key_tmp" /etc/mosquitto/petmin/certs/privkey.pem
+systemctl reload-or-restart mosquitto

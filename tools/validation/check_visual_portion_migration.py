@@ -12,7 +12,7 @@ db = sqlite3.connect(':memory:')
 db.execute('CREATE TABLE pet_profile (id INTEGER NOT NULL PRIMARY KEY, name TEXT NOT NULL, species TEXT NOT NULL, ageYears INTEGER)')
 db.execute('CREATE TABLE feeding_schedules (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, timeMinutes INTEGER NOT NULL, amountGrams INTEGER NOT NULL)')
 db.execute('INSERT INTO feeding_schedules VALUES (1, 720, 40)')
-for version in range(1, 8):
+for version in range(1, 9):
     block = source.split(f'val MIGRATION_{version}_{version + 1}:', 1)[1]
     block = block.split('\n        val MIGRATION_', 1)[0].split('\n        @Volatile', 1)[0]
     statements = re.findall(r'db\.execSQL\(\s*"([^"\n]+)"\s*\)', block)
@@ -25,14 +25,33 @@ for version in range(1, 8):
 assert db.execute('SELECT amountGrams, portionLevel, notificationLeadMinutes FROM feeding_schedules WHERE id=1').fetchone() == (40, None, 30)
 assert db.execute("SELECT amountGrams, portionLevel, feedingStatus, pointsAwarded FROM feeding_occurrences WHERE occurrenceId='legacy'").fetchone() == (40, None, 'SERVO_REQUESTED', 10)
 db.execute('INSERT INTO feeding_schedules (timeMinutes, amountGrams, portionLevel) VALUES (800, NULL, 55)')
-db.execute("INSERT INTO feeding_occurrences VALUES ('visual', 2, 3000, NULL, 'PLANNED', 'PENDING', 5, 0, NULL, 0, 3000, 55)")
+db.execute("INSERT INTO feeding_occurrences VALUES ('visual', 2, 3000, NULL, 'PLANNED', 'PENDING', 5, 0, NULL, 0, 3000, 55, NULL)")
 assert db.execute('SELECT amountGrams, portionLevel FROM feeding_schedules WHERE id=2').fetchone() == (None, 55)
 assert db.execute("SELECT amountGrams, portionLevel FROM feeding_occurrences WHERE occurrenceId='visual'").fetchone() == (None, 55)
 try:
-    db.execute("INSERT INTO feeding_occurrences SELECT 'duplicate', scheduleId, scheduledAtEpochMillis, amountGrams, feedingStatus, missionStatus, questionCount, correctAnswers, completedAtEpochMillis, pointsAwarded, updatedAtEpochMillis, portionLevel FROM feeding_occurrences WHERE occurrenceId='visual'")
+    db.execute("INSERT INTO feeding_occurrences SELECT 'duplicate', scheduleId, scheduledAtEpochMillis, amountGrams, feedingStatus, missionStatus, questionCount, correctAnswers, completedAtEpochMillis, pointsAwarded, updatedAtEpochMillis, portionLevel, questionsSnapshot FROM feeding_occurrences WHERE occurrenceId='visual'")
     raise AssertionError('Unique occurrence index was not preserved')
 except sqlite3.IntegrityError:
     pass
+assert db.execute("SELECT questionsSnapshot FROM feeding_occurrences WHERE occurrenceId='legacy'").fetchone() == (None,)
+# Exercise the actual conditional DAO statements against SQLite rather than a fake DAO.
+dao = (root / 'app/src/main/java/com/tecsup/petmin/data/FeedingOccurrenceDao.kt').read_text(encoding='utf-8')
+queries = re.findall(r'@Query\("([^"\n]+)"\)\s*suspend fun (\w+)', dao)
+sql_by_method = {method: sql for sql, method in queries}
+def update(method, **values):
+    return db.execute(sql_by_method[method], values).rowcount
+assert update('startIfPending', id='visual', now=3001) == 1
+assert update('startIfPending', id='visual', now=3002) == 0
+assert update('replaceQuestions', id='visual', expected=None, snapshot='snapshot-a', now=3003) == 1
+assert update('recordCorrectAnswer', occurrenceId='visual', correctAnswers=2, updatedAt=3004) == 1
+assert update('recordCorrectAnswer', occurrenceId='visual', correctAnswers=1, updatedAt=3005) == 0
+assert update('replaceQuestions', id='visual', expected=None, snapshot='racing-snapshot', now=3006) == 0
+assert db.execute("SELECT questionsSnapshot, correctAnswers FROM feeding_occurrences WHERE occurrenceId='visual'").fetchone() == ('snapshot-a', 2)
+assert update('completeMission', occurrenceId='visual', correctAnswers=5, completedAt=3007, points=10) == 1
+assert update('completeMission', occurrenceId='visual', correctAnswers=5, completedAt=3008, points=20) == 0
+assert update('replaceQuestions', id='visual', expected='snapshot-a', snapshot='reset-completed', now=3009) == 0
+assert update('recordCorrectAnswer', occurrenceId='visual', correctAnswers=6, updatedAt=3010) == 0
+assert db.execute("SELECT pointsAwarded, questionsSnapshot FROM feeding_occurrences WHERE occurrenceId='visual'").fetchone() == (10, 'snapshot-a')
 assert db.execute('PRAGMA integrity_check').fetchone() == ('ok',)
 generated = root / 'app/build/generated/ksp/debug/kotlin/com/tecsup/petmin/data/PetMinDatabase_Impl.kt'
 if generated.exists():
@@ -44,4 +63,4 @@ if generated.exists():
         expected = room_db.execute(f'PRAGMA table_info({table})').fetchall()
         assert expected, f'Could not extract Room-generated schema for {table}'
         assert db.execute(f'PRAGMA table_info({table})').fetchall() == expected, f'Migration differs from generated Room schema: {table}'
-print('PASS: migrations 1-8 preserve legacy data, NULL weights, visual portions, points and unique occurrence index; schema matches generated Room tables when available.')
+print('PASS: migrations 1-9 preserve legacy data and match Room schema; actual DAO SQL preserves question snapshots, monotonic progress and single point awards.')

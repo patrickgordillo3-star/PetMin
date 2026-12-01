@@ -2,6 +2,12 @@ package com.tecsup.petmin.data.ollama
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.Response
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -66,34 +72,33 @@ class OkHttpOllamaChatApi(
         val request = Request.Builder().url(endpoint).post(requestBody).build()
 
         try {
-            client.newCall(request).execute().use { response ->
-                val body = response.body?.string()
-                if (!response.isSuccessful) {
-                    val message = if (response.code == 404) {
-                        "Ollama no encontró el modelo configurado. Verifica que $model esté instalado."
-                    } else {
-                        "Ollama respondió con un error HTTP (${response.code}). Inténtalo de nuevo."
-                    }
-                    throw OllamaChatException(message)
+            val response = client.newCall(request).awaitBody()
+            val body = response.body
+            if (!response.isSuccessful) {
+                val message = if (response.code == 404) {
+                    "Ollama no encontró el modelo configurado. Verifica que $model esté instalado."
+                } else {
+                    "Ollama respondió con un error HTTP (${response.code}). Inténtalo de nuevo."
                 }
-                if (body.isNullOrBlank()) {
-                    throw OllamaChatException("Ollama devolvió una respuesta vacía. Inténtalo de nuevo.")
+                throw OllamaChatException(message)
+            }
+            if (body.isNullOrBlank()) {
+                throw OllamaChatException("Ollama devolvió una respuesta vacía. Inténtalo de nuevo.")
+            }
+            try {
+                val message = JSONObject(body).getJSONObject("message")
+                if (message.opt("role") != "assistant") {
+                    throw OllamaChatException("Ollama devolvió una respuesta con un rol inválido. Inténtalo de nuevo.")
                 }
-                try {
-                    val message = JSONObject(body).getJSONObject("message")
-                    if (message.opt("role") != "assistant") {
-                        throw OllamaChatException("Ollama devolvió una respuesta con un rol inválido. Inténtalo de nuevo.")
-                    }
-                    val content = message.get("content")
-                    if (content !is String) {
-                        throw OllamaChatException("Ollama devolvió una respuesta con un formato no válido.")
-                    }
-                    content.trim()
-                        .takeIf(String::isNotEmpty)
-                        ?: throw OllamaChatException("Ollama devolvió una respuesta vacía. Inténtalo de nuevo.")
-                } catch (exception: JSONException) {
-                    throw OllamaChatException("No se pudo interpretar la respuesta de Ollama.", exception)
+                val content = message.get("content")
+                if (content !is String) {
+                    throw OllamaChatException("Ollama devolvió una respuesta con un formato no válido.")
                 }
+                content.trim()
+                    .takeIf(String::isNotEmpty)
+                    ?: throw OllamaChatException("Ollama devolvió una respuesta vacía. Inténtalo de nuevo.")
+            } catch (exception: JSONException) {
+                throw OllamaChatException("No se pudo interpretar la respuesta de Ollama.", exception)
             }
         } catch (exception: OllamaChatException) {
             throw exception
@@ -109,4 +114,34 @@ class OkHttpOllamaChatApi(
             )
         }
     }
+}
+
+private data class ChatHttpResponse(val code: Int, val body: String?) {
+    val isSuccessful: Boolean get() = code in 200..299
+}
+
+/** Cancellation closes the call even when cancellation happens while the response body is being read. */
+private suspend fun Call.awaitBody(): ChatHttpResponse = suspendCancellableCoroutine { continuation ->
+    continuation.invokeOnCancellation { cancel() }
+    enqueue(object : Callback {
+        override fun onFailure(call: Call, e: IOException) {
+            if (continuation.isActive) continuation.resumeWithException(e)
+        }
+        override fun onResponse(call: Call, response: Response) {
+            try {
+                val result = response.use {
+                    val body = if (!it.isSuccessful) null else it.body?.source()?.let { source ->
+                        val limit = 512L * 1024
+                        source.request(limit + 1)
+                        if (source.buffer.size > limit) throw OllamaChatException("Ollama devolvió una respuesta demasiado grande. Inténtalo de nuevo.")
+                        source.readUtf8()
+                    }
+                    ChatHttpResponse(it.code, body)
+                }
+                if (continuation.isActive) continuation.resume(result)
+            } catch (failure: Exception) {
+                if (continuation.isActive) continuation.resumeWithException(failure)
+            }
+        }
+    })
 }

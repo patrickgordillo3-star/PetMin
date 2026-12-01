@@ -34,8 +34,10 @@ class VisualPortionTest {
     }
 
     @Test fun aChangedPortionInvalidatesTheCompletedMissionSnapshot() {
-        val now = System.currentTimeMillis()
-        val schedule = FeedingScheduleEntity(id = 1, timeMinutes = 0, amountGrams = null, portionLevel = 50)
+        val calendar = java.util.Calendar.getInstance().apply { set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0) }
+        val now = calendar.timeInMillis
+        val minute = calendar.get(java.util.Calendar.HOUR_OF_DAY) * 60 + calendar.get(java.util.Calendar.MINUTE)
+        val schedule = FeedingScheduleEntity(id = 1, timeMinutes = minute, amountGrams = null, portionLevel = 50)
         val meal = MealMissionPolicy.dueMeals(listOf(schedule), now).single()
         val mission = FeedingOccurrenceEntity("test", 1, meal.scheduledAtEpochMillis, null,
             missionStatus = "COMPLETED", correctAnswers = 5, portionLevel = 50)

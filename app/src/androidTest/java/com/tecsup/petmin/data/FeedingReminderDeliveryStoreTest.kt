@@ -21,7 +21,22 @@ class FeedingReminderDeliveryStoreTest {
 
     @Before fun clearBefore() { clear() }
     @After fun clearAfter() { clear() }
-    private fun clear() { context.getSharedPreferences("petmin_reminder_deliveries", Context.MODE_PRIVATE).edit().clear().commit() }
+    private fun clear() {
+        listOf("signed_out", "test-A", "test-B").map {
+            if (it == "signed_out") it else com.tecsup.petmin.data.auth.AccountStorageNames.key(it)
+        }.forEach { suffix ->
+            context.getSharedPreferences("petmin_reminder_deliveries_$suffix", Context.MODE_PRIVATE).edit().clear().commit()
+        }
+    }
+
+    @Test fun differentAccountsDoNotConsumeEachOthersNotification() {
+        val first = FeedingReminderDeliveryStore(context, "test-A")
+        val second = FeedingReminderDeliveryStore(context, "test-B")
+        assertTrue(first.deliverOnce(1, 1_000) {})
+        assertNull(second.lastNotifiedAt(1))
+        assertTrue(second.deliverOnce(1, 1_000) {})
+        assertFalse(first.deliverOnce(1, 1_000) {})
+    }
 
     @Test fun deliverySurvivesStoreRecreationWithoutAlertingAgain() {
         var delivered = 0

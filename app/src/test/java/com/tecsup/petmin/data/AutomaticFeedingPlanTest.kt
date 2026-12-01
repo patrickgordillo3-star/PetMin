@@ -14,7 +14,8 @@ class AutomaticFeedingPlanTest {
         assertEquals(-18000, plan.offsetSeconds)
         assertEquals(720, plan.rules.single().minute)
         assertEquals(1500, plan.rules.single().durationMs)
-        assertEquals(plan.version, AutomaticFeedingPlan.from(listOf(meal.copy(notificationLeadMinutes = 90)), 3000, zone).version)
+        assertNotEquals(plan.version, AutomaticFeedingPlan.from(listOf(meal.copy(notificationLeadMinutes = 90)), 3000, zone).version)
+        assertEquals(90, AutomaticFeedingPlan.from(listOf(meal.copy(notificationLeadMinutes = 90)), 3000, zone).rules.single().leadMinutes)
         assertNotEquals(plan.version, AutomaticFeedingPlan.from(listOf(meal.copy(portionLevel = 75)), 3000, zone).version)
     }
 
@@ -42,6 +43,10 @@ class AutomaticFeedingPlanTest {
         assertEquals(21000L, one.firstDay)
         assertEquals(one.firstDay, one.lastDay)
         assertEquals(1 shl ((21000L + 3) % 7).toInt(), one.days)
+    }
+
+    @Test fun clearingTheDevicePlanRemainsPossibleAfterMovingToASeasonalTimeZone() {
+        assertTrue(AutomaticFeedingPlan.from(emptyList(), 3000, TimeZone.getTimeZone("America/New_York")).rules.isEmpty())
     }
 
     @Test fun excessiveCapacityAndSeasonalTimeZonesAreExplicitlyRejected() {

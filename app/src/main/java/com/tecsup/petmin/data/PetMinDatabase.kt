@@ -11,7 +11,7 @@ import com.tecsup.petmin.data.dispenser.DispenserConfigEntity
 
 @Database(
     entities = [PetProfileEntity::class, FeedingScheduleEntity::class, DispenserConfigEntity::class, FeedingOccurrenceEntity::class],
-    version = 8,
+    version = 9,
     exportSchema = false
 )
 abstract class PetMinDatabase : RoomDatabase() {
@@ -87,15 +87,21 @@ abstract class PetMinDatabase : RoomDatabase() {
             }
         }
 
-        @Volatile
-        private var instance: PetMinDatabase? = null
+        val MIGRATION_8_9: Migration = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `feeding_occurrences` ADD COLUMN `questionsSnapshot` TEXT")
+            }
+        }
 
-        fun getInstance(context: Context): PetMinDatabase = instance ?: synchronized(this) {
-            instance ?: Room.databaseBuilder(
+        private val instances = mutableMapOf<String, PetMinDatabase>()
+
+        fun getInstance(context: Context): PetMinDatabase = synchronized(this) {
+            val name = com.tecsup.petmin.data.auth.AccountStorage.databaseName(context)
+            instances.getOrPut(name) { Room.databaseBuilder(
                 context.applicationContext,
                 PetMinDatabase::class.java,
-                "petmin.db"
-            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8).build().also { instance = it }
+                name
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9).build() }
         }
     }
 }

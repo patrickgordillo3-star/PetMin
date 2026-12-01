@@ -16,17 +16,18 @@ class FeedingMissionRepository(private val dao: FeedingOccurrenceDao) {
 
     suspend fun startMission(occurrence: FeedingOccurrenceEntity): FeedingOccurrenceEntity {
         val current = ensureOccurrence(occurrence)
-        if (current.missionStatus == "PENDING") {
-            val inProgress = current.copy(missionStatus = "IN_PROGRESS", updatedAtEpochMillis = System.currentTimeMillis())
-            dao.upsert(inProgress)
-            return inProgress
-        }
-        return current
+        dao.startIfPending(current.occurrenceId, System.currentTimeMillis())
+        return dao.get(current.occurrenceId) ?: error("No se pudo recuperar la misión guardada.")
+    }
+
+    suspend fun saveQuestions(id: String, expected: String?, snapshot: String): FeedingOccurrenceEntity {
+        dao.replaceQuestions(id, expected, snapshot, System.currentTimeMillis())
+        return dao.get(id) ?: error("No se pudo recuperar la misión guardada.")
     }
 
     /** Returns true only for the first successful completion; repeated submits never add points. */
     suspend fun completeMission(occurrenceId: String, correctAnswers: Int, completedAt: Long = System.currentTimeMillis()): Boolean {
-        if (correctAnswers < 5) return false
+        if (correctAnswers != 5) return false
         val current = dao.get(occurrenceId) ?: return false
         if (current.missionStatus == "COMPLETED") return false
         return dao.completeMission(occurrenceId, correctAnswers, completedAt, MISSION_POINTS) == 1

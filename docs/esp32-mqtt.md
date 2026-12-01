@@ -24,7 +24,7 @@ El sketch está en `../Arduino/sketch_sep26a/sketch_sep26a.ino`, junto al proyec
 1. Confirmar modelo de placa, cableado, alimentación del servo y mecanismo; compilar para la placa real y cargar el sketch actualizado. La compilación genérica `esp32:esp32:esp32` solo comprueba compatibilidad con ESP32 Dev Module.
 2. Verificar ACL: Android lee availability/state/ack y escribe command; ESP32 hace lo inverso. No dar al usuario Android permiso para suplantar telemetría ni ACK.
 3. Abrir la app, conectar MQTT y esperar telemetría real. Girar y navegar: la sesión debe mantenerse. Cerrar y reabrir: se intenta reconectar con la credencial cifrada.
-4. Completar las cinco respuestas del juego de una comida vigente: comprobar movimiento desde el cierre configurado (90°) hacia la apertura (0°) y retorno a 90° tras la duración solicitada. La porción visual regula esa duración dentro del máximo de 3000 ms. También existe una prueba manual en Configuración, con selección de porción y confirmación de una persona adulta. Ninguna prueba debe registrar gramos ni alimento entregado en Room.
+4. Programar una comida propia futura, confirmar el plan en el ESP32 y comprobar que completar las cinco respuestas abra esa comida una sola vez. En otra prueba, no completar el reto y comprobar la apertura por horario. Comprobar movimiento desde el cierre configurado (90°) hacia la apertura (0°) y retorno a 90° tras la duración solicitada. La porción visual regula esa duración dentro del máximo de 3000 ms. También existe una prueba manual en Configuración, con selección de porción y confirmación de una persona adulta. Ninguna prueba debe registrar gramos ni alimento entregado en Room.
 5. Cortar Wi-Fi, apagar ESP32, perder conexión del teléfono y restaurarla: comprobar estados reales, cierre local y reconexión sin repetir órdenes.
 6. Probar ACK ausente/incorrecto, comandos duplicados/caducados y mensajes retenidos. La app debe mostrar resultado desconocido o rechazo sin afirmar apertura/entrega.
 7. Pulsar Desconectar, cerrar y reabrir: no restaurar la sesión eliminada. Verificar restauración de app sin credenciales desde copias de seguridad.
@@ -49,7 +49,7 @@ Verificación firmware: compilación correcta para `esp32:esp32:esp32` con core 
 
 El firmware actualizado añade `supportsTimedOpen` y `maxOpenMs` al estado. `open` admite el campo opcional `openDurationMs`: entero positivo, máximo `SERVO_MAX_OPEN_MS`. Si se omite, se mantiene la duración anterior; un valor inválido se rechaza. La app usa ese campo únicamente después de recibir la capacidad en telemetría real. Consulta [porciones visuales ajustables](porciones-visuales.md) para el uso, la migración Room y los pendientes de verificación física.
 
-El control manual anterior fue probado satisfactoriamente por el usuario tras corregir las ACL. La app ahora vincula la apertura al cuestionario de una comida. Ver [juego-servo.md](juego-servo.md) para el flujo, la reserva persistente, las pruebas y los archivos de esta actualización. El protocolo del firmware no cambia.
+El control manual anterior fue probado satisfactoriamente por el usuario tras corregir las ACL. El flujo vigente permite apertura por reto completado y respaldo por horario confirmado, con una reserva compartida para evitar duplicados. Ver [juego-servo.md](juego-servo.md) para el flujo, la reserva persistente, las pruebas y los archivos de esta actualización. El protocolo del firmware no cambia.
 
 ## Compilación desde PetMin y ubicación actual
 
@@ -80,3 +80,25 @@ Resultado: compilación correcta para `esp32:esp32:esp32` sin `--libraries`, usa
 La acción `configureSchedule`, no retenida, valida y sustituye el conjunto de rutinas guardado en NVS. Incluye UUID, sesión, caducidad, identidad del plan, desfase horario y reglas. El ACK confirma la persistencia del conjunto, no una apertura inmediata. La telemetría añade `supportsScheduledFeeding`, `scheduleVersion`, `lastAutoAt` y `lastAutoStatus`. El dispositivo reserva cada intento antes del PWM, no reintenta resultados desconocidos y no acumula comidas perdidas. Las zonas con horario estacional y los planes de más de 16 rutinas o con colisiones se rechazan en Android. El firmware valida también límites, formato y colisiones.
 
 `automatic_schedule.h` gestiona persistencia; `automatic_timing.h` contiene el cálculo real de fechas y ventanas. `automatic_timing_checks.h` verifica ese cálculo al compilar con `.\tools\firmware\Compile-Esp32.ps1 -VerifyScheduler`. Las llamadas de red se evitan mientras hay una apertura temporizada; conexión TLS y lectura MQTT tienen esperas acotadas. La latencia real debe medirse en la placa.
+
+
+## Revisión integral del 24 de noviembre de 2026
+
+La conexión inicial no sobrescribe un plan remoto diferente: un adulto confirma la sincronización en Comidas. El firmware conserva la activación de cada regla sin cambios cuando se sustituye otra, mediante `armedAt` interno en NVS; el protocolo enviado por Android no añade ese campo. Los planes anteriores usan su fecha global de activación como compatibilidad.
+
+Las respuestas MQTT de una apertura manual se posponen hasta el cierre temporizado para evitar escrituras de red mientras el servo está abierto. Un ACK `applied` confirma la orden aplicada previamente al PWM, sin afirmar que siga abierto ni que haya entregado alimento. No se reintenta una apertura sin confirmación. Los resultados vigentes y los archivos modificados figuran en [el informe de revisión](revision-integral-2026-11-24.md).
+
+
+## Apertura por reto y respaldo: protocolo vigente
+
+El firmware añade `supportsChallengeFeeding`. La app usa `completeMeal` con `scheduleId`, `scheduledAt` en segundos Unix y `version`, además de UUID, sesión y caducidad. El ACK corresponde a la acción `completeMeal`. Las reglas incluyen `leadMinutes` y su hash cambia al editar la anticipación. La placa conserva una reserva por rutina y fecha compartida con el horario; no admite una segunda apertura por completar el reto o por reiniciar. No se envía una orden manual como sustitución si el firmware no confirma esta capacidad. Ver [flujo y límites](juego-servo.md).
+
+
+## Configuración Wi-Fi con portal
+
+El Wi-Fi del firmware actual se gestiona con WiFiManager y la configuración guardada en NVS. `secrets.h` conserva la credencial MQTT, pero sus antiguos defines de red Wi-Fi ya no se utilizan. El portal no expone la credencial MQTT ni cambia los horarios. Ver [WiFiManager en PetMin](wifi-manager.md).
+
+
+### Portal automático a los 30 segundos
+
+La versión `petmin-dual-wm-2` inicia la conexión guardada en segundo plano y abre el portal después de 30 segundos de fallo. Repite automáticamente el ciclo de intento y portal hasta conectar. Conserva una clave de acceso por placa en NVS, para usarla desde el teléfono sin Arduino IDE; la clave no se cambia al reiniciar y no se publica en el repositorio. Ver [la configuración vigente](wifi-manager.md).

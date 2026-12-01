@@ -8,6 +8,14 @@ import com.tecsup.petmin.data.ollama.OllamaChatRepository
 import com.tecsup.petmin.data.ollama.OllamaQuizQuestion
 import com.tecsup.petmin.data.FeedingMissionRepository
 import com.tecsup.petmin.data.FeedingOccurrenceEntity
+import com.tecsup.petmin.data.MissionQuestions
+import com.tecsup.petmin.data.MealServoRepository
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -27,6 +35,7 @@ data class LearnUiState(
     val quizSelectedAnswer: Int? = null,
     val quizAnswered: Boolean = false,
     val quizCorrect: Boolean? = null,
+    val quizAnswerSequence: Long = 0,
     val quizScore: Int = 0,
     val mission: FeedingOccurrenceEntity? = null,
     val completedMissions: Int = 0,
@@ -34,7 +43,11 @@ data class LearnUiState(
     val missionSaving: Boolean = false,
     val servoInProgress: Boolean = false,
     val servoNotice: String? = null,
-    val missionSaveError: String? = null
+    val canCheckMealOpening: Boolean = false,
+    val missionSaveError: String? = null,
+    val quizNotice: String? = null,
+    val progressLoading: Boolean = false,
+    val progressErrorMessage: String? = null
 )
 
 data class CareQuizQuestion(
@@ -57,9 +70,13 @@ enum class DogExpression { NEUTRAL, HAPPY, SAD }
 
 class LearnViewModel(
     private val repository: OllamaChatRepository,
-    private val missionRepository: FeedingMissionRepository? = null
+    private val missionRepository: FeedingMissionRepository? = null,
+    private val mealServoRepository: MealServoRepository? = null,
+    initialQuestions: List<CareQuizQuestion> = careQuizQuestions
 ) : ViewModel() {
-    private val _uiState = MutableStateFlow(LearnUiState())
+    private val _uiState = MutableStateFlow(LearnUiState(quizQuestions = initialQuestions, progressLoading = missionRepository != null))
+    private var quizJob: Job? = null
+    private var quizAdvanceJob: Job? = null
     val uiState: StateFlow<LearnUiState> = _uiState.asStateFlow()
     val currentQuizQuestion: CareQuizQuestion
         get() {
@@ -75,22 +92,28 @@ class LearnViewModel(
 
     init {
         missionRepository?.let { missions ->
-            viewModelScope.launch { missions.observeCompletedCount().collect { _uiState.value = _uiState.value.copy(completedMissions = it) } }
-            viewModelScope.launch { missions.observeTotalPoints().collect { _uiState.value = _uiState.value.copy(totalPoints = it) } }
+            viewModelScope.launch {
+                flow { emitAll(combine(missions.observeCompletedCount(), missions.observeTotalPoints()) { count, points -> count to points }) }
+                    .catch { _uiState.value = _uiState.value.copy(progressLoading = false, progressErrorMessage = "No se pudo cargar el progreso guardado.") }
+                    .collect { (count, points) -> _uiState.value = _uiState.value.copy(completedMissions = count, totalPoints = points,
+                        progressLoading = false, progressErrorMessage = null) }
+            }
         }
     }
 
     fun startMission(scheduleId: Long, scheduledAtEpochMillis: Long, amountGrams: Int?, portionLevel: Int? = null, notificationLeadMinutes: Int = 30) {
         val missions = missionRepository ?: return
-        if (_uiState.value.servoInProgress || _uiState.value.missionSaving || _uiState.value.isGeneratingQuiz) return
+        if (_uiState.value.servoInProgress || _uiState.value.missionSaving) return
         if (notificationLeadMinutes !in 0..1440 || scheduledAtEpochMillis - notificationLeadMinutes * 60_000L > System.currentTimeMillis()) return
+        quizAdvanceJob?.cancel()
+        quizJob?.cancel()
         val occurrenceId = FeedingOccurrenceEntity.idFor(scheduleId, scheduledAtEpochMillis)
-        _uiState.value = _uiState.value.copy(missionSaving = true, isGeneratingQuiz = true, quizGenerationError = null)
-        viewModelScope.launch {
+        _uiState.value = _uiState.value.copy(missionSaving = true, isGeneratingQuiz = true, quizGenerationError = null, servoNotice = null, canCheckMealOpening = false)
+        quizJob = viewModelScope.launch {
             var missionCreated = false
             var createdMission: FeedingOccurrenceEntity? = null
             try {
-                val mission = missions.startMission(FeedingOccurrenceEntity(
+                val opened = missions.startMission(FeedingOccurrenceEntity(
                     occurrenceId = occurrenceId,
                     scheduleId = scheduleId,
                     scheduledAtEpochMillis = scheduledAtEpochMillis,
@@ -98,18 +121,18 @@ class LearnViewModel(
                     portionLevel = portionLevel
                 ))
                 missionCreated = true
+                createdMission = opened
+                val (mission, questions) = prepareMissionQuestions(opened)
                 createdMission = mission
-                val questions = repository.generateCareQuiz()
-                if (questions.size != careQuizQuestions.size) {
-                    throw OllamaChatException("No se pudieron preparar cinco preguntas válidas para este reto.")
-                }
                 _uiState.value = _uiState.value.copy(
                     mission = mission,
+                    canCheckMealOpening = mission.missionStatus == "COMPLETED" && mission.feedingStatus == "PLANNED",
+                    quizNotice = if (opened.correctAnswers > 0 && opened.missionStatus != "COMPLETED" && opened.questionsSnapshot != mission.questionsSnapshot)
+                        "Se recuperaron las preguntas del reto. El progreso anterior sin preguntas guardadas se reinició." else null,
                     quizQuestions = questions.map { CareQuizQuestion(it.topic, it.prompt, it.options, it.correctAnswer, it.explanation) },
                     quizPrepared = true,
                     isGeneratingQuiz = false,
                     quizGenerationError = null,
-                    servoNotice = null,
                     quizQuestionIndex = if (mission.missionStatus == "COMPLETED") careQuizQuestions.lastIndex else mission.correctAnswers.coerceIn(0, careQuizQuestions.lastIndex),
                     quizSelectedAnswer = null,
                     quizAnswered = mission.missionStatus == "COMPLETED",
@@ -146,8 +169,9 @@ class LearnViewModel(
 
     fun selectQuizAnswer(answer: Int) {
         val state = _uiState.value
-        if (state.quizQuestions.isNotEmpty() && !state.isGeneratingQuiz && !state.quizAnswered && !state.missionSaving && answer in currentQuizQuestion.options.indices) {
+        if (state.quizQuestions.isNotEmpty() && !state.isGeneratingQuiz && !state.quizAnswered && !state.missionSaving && !state.servoInProgress && answer in currentQuizQuestion.options.indices) {
             _uiState.value = state.copy(quizSelectedAnswer = answer)
+            submitQuizAnswer()
         }
     }
 
@@ -159,10 +183,13 @@ class LearnViewModel(
         _uiState.value = state.copy(
             quizAnswered = true,
             quizCorrect = correct,
+            quizAnswerSequence = state.quizAnswerSequence + 1,
             quizScore = state.quizScore + if (correct) 1 else 0
         )
         if (correct && state.mission != null) {
             persistMissionAnswer(state.mission.occurrenceId, state.quizScore + 1, state.quizQuestionIndex == state.quizQuestions.lastIndex)
+        } else if (correct) {
+            scheduleNextQuizQuestion()
         }
     }
 
@@ -171,23 +198,69 @@ class LearnViewModel(
         if (_uiState.value.missionSaving) return
         _uiState.value = _uiState.value.copy(missionSaving = true)
         viewModelScope.launch {
+            var savedSuccessfully = false
             try {
                 missions.recordCorrectAnswer(occurrenceId, correctAnswers)
-                val newlyCompleted = completes && missions.completeMission(occurrenceId, correctAnswers)
+                if (completes) missions.completeMission(occurrenceId, correctAnswers)
                 val savedMission = missions.getOccurrence(occurrenceId)
+                check(savedMission != null && savedMission.correctAnswers >= correctAnswers &&
+                    (!completes || savedMission.missionStatus == "COMPLETED"))
                 val current = _uiState.value
                 if (current.mission?.occurrenceId == occurrenceId) {
                     _uiState.value = current.copy(mission = savedMission ?: current.mission, missionSaveError = null)
                 }
-                if (newlyCompleted) {
-                    _uiState.value = _uiState.value.copy(servoInProgress = false,
-                        servoNotice = "El reto no adelanta la comida. La apertura depende del horario confirmado en el ESP32.")
-                }
+                if (completes && savedMission?.missionStatus == "COMPLETED") openCompletedMeal(occurrenceId)
+                savedSuccessfully = true
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) {
                 _uiState.value = _uiState.value.copy(missionSaveError = "La respuesta fue correcta, pero no se pudo guardar la misión.")
             } finally { _uiState.value = _uiState.value.copy(missionSaving = false) }
+            if (savedSuccessfully && !completes) scheduleNextQuizQuestion()
         }
+    }
+
+    private fun scheduleNextQuizQuestion() {
+        quizAdvanceJob?.cancel()
+        val answered = _uiState.value
+        if (answered.quizQuestionIndex >= answered.quizQuestions.lastIndex) return
+        quizAdvanceJob = viewModelScope.launch {
+            // Keep the explanation visible before moving on; only saved answers may advance.
+            delay(2_000)
+            val current = _uiState.value
+            if (current.quizQuestions === answered.quizQuestions &&
+                current.quizQuestionIndex == answered.quizQuestionIndex &&
+                current.mission?.occurrenceId == answered.mission?.occurrenceId) {
+                nextQuizQuestion()
+            }
+        }
+    }
+
+    private suspend fun openCompletedMeal(id: String) {
+        val service = mealServoRepository ?: return
+        _uiState.value = _uiState.value.copy(servoInProgress = true, canCheckMealOpening = false, servoNotice = "Comprobando la apertura de esta comida con el ESP32…")
+        try {
+            val notice = service.openForCompletedMission(id)
+            _uiState.value = _uiState.value.copy(servoNotice = notice)
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) {
+            _uiState.value = _uiState.value.copy(servoNotice = "No se pudo confirmar la apertura por reto. El respaldo depende del plan guardado en el ESP32; revisa la alimentación con un adulto.")
+        } finally {
+            val saved = try { missionRepository?.getOccurrence(id) }
+                catch (e: CancellationException) { throw e }
+                catch (_: Exception) { null }
+            _uiState.value = _uiState.value.copy(servoInProgress = false,
+                mission = saved ?: _uiState.value.mission,
+                canCheckMealOpening = saved?.missionStatus == "COMPLETED" && saved.feedingStatus == "PLANNED")
+        }
+    }
+
+    /** Only never-sent openings can be checked again; an unknown physical result stays reserved. */
+    fun checkCompletedMealOpening() {
+        val state = _uiState.value
+        val mission = state.mission ?: return
+        if (!state.canCheckMealOpening || state.missionSaving || state.servoInProgress || mission.missionStatus != "COMPLETED") return
+        _uiState.value = state.copy(servoInProgress = true, canCheckMealOpening = false)
+        viewModelScope.launch { openCompletedMeal(mission.occurrenceId) }
     }
 
     fun retryMissionSave() {
@@ -208,6 +281,7 @@ class LearnViewModel(
     fun nextQuizQuestion() {
         val state = _uiState.value
         if (!state.missionSaving && state.quizQuestions.isNotEmpty() && state.missionSaveError == null && state.quizAnswered && state.quizCorrect == true && state.quizQuestionIndex < state.quizQuestions.lastIndex) {
+            quizAdvanceJob?.cancel()
             _uiState.value = state.copy(
                 quizQuestionIndex = state.quizQuestionIndex + 1,
                 quizSelectedAnswer = null,
@@ -219,7 +293,10 @@ class LearnViewModel(
 
     fun restartQuiz() {
         if (_uiState.value.servoInProgress || _uiState.value.missionSaving) return
-        _uiState.value = _uiState.value.copy(quizQuestions = careQuizQuestions, quizPrepared = false, quizQuestionIndex = 0, quizSelectedAnswer = null, quizAnswered = false, quizCorrect = null, quizScore = 0, mission = null, isGeneratingQuiz = false, quizGenerationError = null, servoNotice = null, missionSaveError = null)
+        quizAdvanceJob?.cancel()
+        quizJob?.cancel()
+        _uiState.value = _uiState.value.copy(quizQuestions = emptyList(), quizPrepared = false, quizQuestionIndex = 0, quizSelectedAnswer = null, quizAnswered = false, quizCorrect = null, quizScore = 0, mission = null, isGeneratingQuiz = false, quizGenerationError = null, servoNotice = null, canCheckMealOpening = false, missionSaveError = null, quizNotice = null)
+        startRandomQuiz()
     }
 
     fun prepareQuiz(force: Boolean = false) {
@@ -231,6 +308,7 @@ class LearnViewModel(
     fun startRandomQuiz() {
         val current = _uiState.value
         if (current.isGeneratingQuiz || current.servoInProgress || current.missionSaving) return
+        quizAdvanceJob?.cancel()
         _uiState.value = current.copy(
             quizQuestions = emptyList(),
             quizPrepared = false,
@@ -242,10 +320,12 @@ class LearnViewModel(
             quizCorrect = null,
             quizScore = 0,
             mission = null,
+            canCheckMealOpening = false,
+            quizNotice = null,
             servoNotice = null,
             missionSaveError = null
         )
-        viewModelScope.launch {
+        quizJob = viewModelScope.launch {
             try {
                 val generated = repository.generateCareQuiz()
                 if (generated.size != careQuizQuestions.size) {
@@ -282,18 +362,19 @@ class LearnViewModel(
         val current = _uiState.value
         if (current.isGeneratingQuiz || current.servoInProgress || current.missionSaving) return
         _uiState.value = current.copy(isGeneratingQuiz = true, quizGenerationError = null, quizQuestions = emptyList())
-        viewModelScope.launch {
+        quizJob = viewModelScope.launch {
             try {
-                val questions = repository.generateCareQuiz()
-                if (questions.size != careQuizQuestions.size) throw OllamaChatException("No se pudieron preparar cinco preguntas válidas para este reto.")
+                val (restored, questions) = prepareMissionQuestions(mission)
                 val latest = _uiState.value
                 if (latest.mission?.occurrenceId == mission.occurrenceId) {
                     _uiState.value = latest.copy(
+                        mission = restored,
+                        quizScore = restored.correctAnswers,
                         quizQuestions = questions.map { CareQuizQuestion(it.topic, it.prompt, it.options, it.correctAnswer, it.explanation) },
-                        quizQuestionIndex = if (mission.missionStatus == "COMPLETED") questions.lastIndex else mission.correctAnswers.coerceIn(0, questions.lastIndex),
+                        quizQuestionIndex = if (restored.missionStatus == "COMPLETED") questions.lastIndex else restored.correctAnswers.coerceIn(0, questions.lastIndex),
                         quizPrepared = true,
-                        quizAnswered = mission.missionStatus == "COMPLETED",
-                        quizCorrect = if (mission.missionStatus == "COMPLETED") true else null,
+                        quizAnswered = restored.missionStatus == "COMPLETED",
+                        quizCorrect = if (restored.missionStatus == "COMPLETED") true else null,
                         quizGenerationError = null,
                         isGeneratingQuiz = false
                     )
@@ -308,6 +389,25 @@ class LearnViewModel(
         }
     }
 
+    private suspend fun prepareMissionQuestions(mission: FeedingOccurrenceEntity): Pair<FeedingOccurrenceEntity, List<OllamaQuizQuestion>> {
+        val decoded = mission.questionsSnapshot?.let { runCatching { MissionQuestions.decode(it) }.getOrNull() }
+        if (decoded != null) {
+            // A process can stop after saving answer five but before awarding points.
+            val restored = if (mission.correctAnswers == decoded.size && mission.missionStatus != "COMPLETED") {
+                val missions = checkNotNull(missionRepository)
+                missions.completeMission(mission.occurrenceId, mission.correctAnswers)
+                openCompletedMeal(mission.occurrenceId)
+                checkNotNull(missions.getOccurrence(mission.occurrenceId))
+            } else mission
+            return restored to decoded
+        }
+        val questions = repository.generateCareQuiz()
+        val encoded = MissionQuestions.encode(questions)
+        if (mission.missionStatus == "COMPLETED") return mission to questions
+        val saved = checkNotNull(missionRepository).saveQuestions(mission.occurrenceId, mission.questionsSnapshot, encoded)
+        return saved to MissionQuestions.decode(checkNotNull(saved.questionsSnapshot))
+    }
+
     fun updateQuestion(value: String) {
         _uiState.value = _uiState.value.copy(question = value, errorMessage = null)
     }
@@ -317,7 +417,7 @@ class LearnViewModel(
         val question = current.question.trim()
         if (current.isResponding || question.isEmpty()) return
 
-        val conversation = current.messages + OllamaChatMessage(role = "user", content = question)
+        val conversation = (current.messages + OllamaChatMessage(role = "user", content = question)).takeLast(99)
         _uiState.value = current.copy(
             question = "",
             messages = conversation,

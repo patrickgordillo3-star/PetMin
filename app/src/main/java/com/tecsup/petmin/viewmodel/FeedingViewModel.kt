@@ -12,6 +12,11 @@ import com.tecsup.petmin.data.FeedingMissionRepository
 import com.tecsup.petmin.data.FeedingOccurrenceEntity
 import com.tecsup.petmin.data.DayOfWeekMask
 import com.tecsup.petmin.data.FeedingCalendarPlanner
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,6 +25,9 @@ import kotlinx.coroutines.launch
 
 data class FeedingUiState(
     val isLoading: Boolean = true,
+    val isSaving: Boolean = false,
+    val loadErrorMessage: String? = null,
+    val historyErrorMessage: String? = null,
     val schedules: List<FeedingScheduleEntity> = emptyList(),
     val name: String = "Comida",
     val time: String = "",
@@ -69,12 +77,15 @@ class FeedingViewModel(
     private val reminderScheduler: FeedingReminderScheduler = NoOpFeedingReminderScheduler,
     private val missionRepository: FeedingMissionRepository? = null
 ) : ViewModel() {
+    private var schedulesJob: Job? = null
+    private var historyJob: Job? = null
     private var nextPlanDraftId = 1L
     private val _uiState = MutableStateFlow(FeedingUiState())
     val uiState: StateFlow<FeedingUiState> = _uiState.asStateFlow()
 
     /** Opens the simplified plan flow used by the primary “Nueva comida” action. */
     fun beginMealPlan() {
+        if (_uiState.value.isSaving || _uiState.value.isPlanSaving) return
         val current = _uiState.value
         _uiState.value = current.copy(
             isPlanOpen = true,
@@ -87,6 +98,7 @@ class FeedingViewModel(
     }
 
     fun chooseMealCount(count: Int) {
+        if (_uiState.value.isSaving || _uiState.value.isPlanSaving) return
         if (count !in 2..3) return
         _uiState.value = _uiState.value.copy(
             planMode = FeedingPlanMode.EDIT,
@@ -95,19 +107,25 @@ class FeedingViewModel(
         )
     }
 
-    suspend fun challengeFor(scheduleId: Long, scheduledAt: Long, now: Long = System.currentTimeMillis()): com.tecsup.petmin.data.ScheduledMeal? =
+    suspend fun challengeFor(scheduleId: Long, scheduledAt: Long, now: Long = System.currentTimeMillis()): com.tecsup.petmin.data.ScheduledMeal? = try {
         com.tecsup.petmin.data.MealMissionPolicy.challengeMeals(repository.observeFeedingSchedules().first(), now)
             .firstOrNull { it.schedule.id == scheduleId && it.scheduledAtEpochMillis == scheduledAt }
+    } catch (e: CancellationException) { throw e }
+    catch (_: Exception) {
+        _uiState.value = _uiState.value.copy(loadErrorMessage = "No se pudieron consultar los horarios guardados.")
+        null
+    }
 
     fun dueMeal(now: Long = System.currentTimeMillis()): com.tecsup.petmin.data.ScheduledMeal? {
         val state = _uiState.value
-        if (state.isLoading) return null
+        if (state.isLoading || state.loadErrorMessage != null || state.historyErrorMessage != null) return null
         return com.tecsup.petmin.data.MealMissionPolicy.challengeMeals(state.schedules, now).firstOrNull { meal ->
             state.missionHistory.none { it.occurrenceId == FeedingOccurrenceEntity.idFor(meal.schedule.id, meal.scheduledAtEpochMillis) && it.missionStatus == "COMPLETED" }
         }
     }
 
     fun customizeMealPlan() {
+        if (_uiState.value.isSaving || _uiState.value.isPlanSaving) return
         _uiState.value = _uiState.value.copy(
             planMode = FeedingPlanMode.EDIT,
             planMeals = listOf(newPlanDraft(0)),
@@ -116,12 +134,14 @@ class FeedingViewModel(
     }
 
     fun addMealToPlan() {
+        if (_uiState.value.isSaving || _uiState.value.isPlanSaving) return
         val current = _uiState.value
         val draft = newPlanDraft(nextSuggestedIndex(current.planMeals))
         _uiState.value = current.copy(planMode = FeedingPlanMode.EDIT, planMeals = current.planMeals + draft, planErrorMessage = null)
     }
 
     fun addMealToExistingPlan() {
+        if (_uiState.value.isSaving || _uiState.value.isPlanSaving) return
         val current = _uiState.value
         val existing = current.schedules.sortedBy { it.timeMinutes }.mapIndexed(::draftFromSchedule)
         val extra = newPlanDraft(nextSuggestedIndex(existing))
@@ -134,6 +154,7 @@ class FeedingViewModel(
     }
 
     fun editMealPlan() {
+        if (_uiState.value.isSaving || _uiState.value.isPlanSaving) return
         val current = _uiState.value
         _uiState.value = current.copy(
             planMode = FeedingPlanMode.EDIT,
@@ -144,6 +165,7 @@ class FeedingViewModel(
     }
 
     fun closeMealPlan() {
+        if (_uiState.value.isSaving || _uiState.value.isPlanSaving) return
         _uiState.value = _uiState.value.copy(
             isPlanOpen = false,
             planMode = null,
@@ -155,6 +177,7 @@ class FeedingViewModel(
     }
 
     fun updatePlanMeal(draftId: Long, transform: FeedingPlanMealDraft.() -> FeedingPlanMealDraft) {
+        if (_uiState.value.isSaving || _uiState.value.isPlanSaving) return
         val current = _uiState.value
         _uiState.value = current.copy(
             planMeals = current.planMeals.map { if (it.draftId == draftId) it.transform() else it },
@@ -164,13 +187,16 @@ class FeedingViewModel(
     }
 
     fun removePlanMeal(draftId: Long) {
+        if (_uiState.value.isSaving || _uiState.value.isPlanSaving) return
         val current = _uiState.value
         if (current.planMeals.size <= 1) return
         _uiState.value = current.copy(planMeals = current.planMeals.filterNot { it.draftId == draftId }, planErrorMessage = null)
     }
 
     fun saveMealPlan() {
+        if (_uiState.value.isSaving || _uiState.value.isPlanSaving) return
         val current = _uiState.value
+        if (current.isLoading || current.loadErrorMessage != null) return
         if (current.planMeals.isEmpty()) {
             _uiState.value = current.copy(planErrorMessage = "Agrega al menos una comida al plan.")
             return
@@ -228,9 +254,9 @@ class FeedingViewModel(
                 val schedules = validated.map { (_, schedule) -> if (schedule.id == 0L) schedule.copy(petId = petId) else schedule }
                 repository.saveFeedingPlan(schedules, removedIds)
             }.onSuccess { saved ->
-                removedIds.forEach(reminderScheduler::cancel)
-                val remindersAvailable = saved.filter { it.isActive }.all { reminderScheduler.schedule(it) }
-                saved.filterNot { it.isActive }.forEach { reminderScheduler.cancel(it.id) }
+                removedIds.forEach(::cancelReminder)
+                val remindersAvailable = saved.filter { it.isActive }.map { scheduleReminder(it) }.all { it }
+                saved.filterNot { it.isActive }.forEach { cancelReminder(it.id) }
                 _uiState.value = _uiState.value.copy(
                     isPlanOpen = false,
                     planMode = null,
@@ -245,6 +271,7 @@ class FeedingViewModel(
                     }
                 )
             }.onFailure {
+                if (it is CancellationException) throw it
                 _uiState.value = _uiState.value.copy(isPlanSaving = false, planErrorMessage = "No se pudo guardar el plan. No se aplicaron cambios.")
             }
         }
@@ -253,7 +280,7 @@ class FeedingViewModel(
     private fun newPlanDraft(index: Int) = FeedingPlanMealDraft(
         draftId = nextPlanDraftId++,
         name = suggestedMealName(index),
-        startDateEpochDay = null
+        startDateEpochDay = _uiState.value.selectedDateEpochDay
     )
 
     private fun draftFromSchedule(index: Int, schedule: FeedingScheduleEntity) = FeedingPlanMealDraft(
@@ -286,19 +313,32 @@ class FeedingViewModel(
         return candidate
     }
 
-    init {
-        viewModelScope.launch {
-            repository.observeFeedingSchedules().collect { schedules ->
-                val current = _uiState.value
-                _uiState.value = current.copy(
-                    isLoading = false,
-                    schedules = schedules,
-                    planMode = if (current.isPlanOpen && current.planMode == FeedingPlanMode.CHOOSE_COUNT && schedules.isNotEmpty()) FeedingPlanMode.EXISTING else current.planMode
-                )
-            }
+    init { observeData() }
+
+    fun retryLoading() {
+        if (_uiState.value.isSaving || _uiState.value.isPlanSaving) return
+        _uiState.value = _uiState.value.copy(isLoading = true, loadErrorMessage = null, historyErrorMessage = null)
+        observeData()
+    }
+
+    private fun observeData() {
+        schedulesJob?.cancel()
+        schedulesJob = viewModelScope.launch {
+            flow { emitAll(repository.observeFeedingSchedules()) }
+                .catch { _uiState.value = _uiState.value.copy(isLoading = false, loadErrorMessage = "No se pudieron cargar los horarios. Inténtalo de nuevo.") }
+                .collect { schedules ->
+                    val current = _uiState.value
+                    _uiState.value = current.copy(isLoading = false, loadErrorMessage = null, schedules = schedules,
+                        planMode = if (current.isPlanOpen && current.planMode == FeedingPlanMode.CHOOSE_COUNT && schedules.isNotEmpty()) FeedingPlanMode.EXISTING else current.planMode)
+                }
         }
+        historyJob?.cancel()
         missionRepository?.let { missions ->
-            viewModelScope.launch { missions.observeAllOccurrences().collect { rows -> _uiState.value = _uiState.value.copy(missionHistory = rows) } }
+            historyJob = viewModelScope.launch {
+                flow { emitAll(missions.observeAllOccurrences()) }
+                    .catch { _uiState.value = _uiState.value.copy(historyErrorMessage = "No se pudo cargar el progreso de los retos.") }
+                    .collect { rows -> _uiState.value = _uiState.value.copy(missionHistory = rows, historyErrorMessage = null) }
+            }
         }
     }
 
@@ -320,6 +360,7 @@ class FeedingViewModel(
         _uiState.value = _uiState.value.copy(selectedDateEpochDay = today, displayedMonthEpochDay = FeedingCalendarPlanner.startOfMonth(today))
     }
     fun beginNewSchedule() {
+        if (_uiState.value.isSaving || _uiState.value.isPlanSaving) return
         val selectedDate = _uiState.value.selectedDateEpochDay
         _uiState.value = _uiState.value.copy(
             name = "Comida", time = "", amountGrams = "", portionLevel = null, notificationLeadMinutes = 30, selectedWeekdays = setOf(FeedingCalendarPlanner.isoWeekday(selectedDate)),
@@ -341,6 +382,7 @@ class FeedingViewModel(
     }
 
     fun beginEditing(schedule: FeedingScheduleEntity) {
+        if (_uiState.value.isSaving || _uiState.value.isPlanSaving) return
         val hours = schedule.timeMinutes / 60
         val minutes = schedule.timeMinutes % 60
         _uiState.value = _uiState.value.copy(
@@ -362,12 +404,15 @@ class FeedingViewModel(
     }
 
     fun cancelEditing() {
+        if (_uiState.value.isSaving || _uiState.value.isPlanSaving) return
         val selectedDate = _uiState.value.selectedDateEpochDay
         _uiState.value = _uiState.value.copy(name = "Comida", time = "", amountGrams = "", portionLevel = null, notificationLeadMinutes = 30, selectedWeekdays = setOf(FeedingCalendarPlanner.isoWeekday(selectedDate)), draftDateEpochDay = selectedDate, endDateEpochDay = null, isOneTime = false, draftIsActive = true, editingId = null, isFormOpen = false, errorMessage = null, noticeMessage = null)
     }
 
     fun saveSchedule() {
+        if (_uiState.value.isSaving || _uiState.value.isPlanSaving) return
         val current = _uiState.value
+        if (current.isLoading || current.loadErrorMessage != null) return
         val selectedMask = DayOfWeekMask.fromDays(current.selectedWeekdays)
         if (current.endDateEpochDay != null && current.endDateEpochDay < current.draftDateEpochDay) {
             _uiState.value = current.copy(errorMessage = "La fecha de fin debe ser igual o posterior al inicio.", noticeMessage = null)
@@ -377,6 +422,7 @@ class FeedingViewModel(
         when (val validation = FeedingScheduleValidator.validate(current.name, current.time, current.amountGrams, effectiveMask, current.portionLevel)) {
             is FeedingScheduleValidation.Invalid -> _uiState.value = current.copy(errorMessage = validation.message, noticeMessage = null)
             is FeedingScheduleValidation.Valid -> {
+                _uiState.value = current.copy(isSaving = true, errorMessage = null)
                 viewModelScope.launch {
                     runCatching {
                         val previous = current.editingId?.let { id -> current.schedules.firstOrNull { it.id == id } }
@@ -408,7 +454,7 @@ class FeedingViewModel(
                         )
                         repository.saveFeedingSchedule(schedule)
                     }.onSuccess { saved ->
-                        val reminderScheduled = if (saved.isActive) reminderScheduler.schedule(saved) else { reminderScheduler.cancel(saved.id); true }
+                        val reminderScheduled = if (saved.isActive) scheduleReminder(saved) else { cancelReminder(saved.id); true }
                         _uiState.value = _uiState.value.copy(
                             time = "",
                             name = "Comida",
@@ -421,13 +467,15 @@ class FeedingViewModel(
                             draftIsActive = true,
                             editingId = null,
                             isFormOpen = false,
+                            isSaving = false,
                             errorMessage = null,
                             noticeMessage = if (!reminderScheduled && saved.isActive)
                                 "Rutina guardada. Activa las notificaciones para recibir el aviso educativo. Revisa la confirmación de horarios del ESP32 en Comidas."
                             else "Rutina guardada. Los avisos se aplican a las próximas fechas de esta programación. Revisa la confirmación de horarios del ESP32 en Comidas."
                         )
                     }.onFailure {
-                        _uiState.value = _uiState.value.copy(errorMessage = "No se pudo guardar el horario.", noticeMessage = null)
+                if (it is CancellationException) throw it
+                        _uiState.value = _uiState.value.copy(isSaving = false, errorMessage = "No se pudo guardar el horario.", noticeMessage = null)
                     }
                 }
             }
@@ -435,23 +483,29 @@ class FeedingViewModel(
     }
 
     fun deleteSchedule(schedule: FeedingScheduleEntity) {
+        if (_uiState.value.isSaving || _uiState.value.isPlanSaving) return
+        _uiState.value = _uiState.value.copy(isSaving = true)
         viewModelScope.launch {
             runCatching { repository.deleteFeedingSchedule(schedule) }
                 .onSuccess {
-                    reminderScheduler.cancel(schedule.id)
+                    _uiState.value = _uiState.value.copy(isSaving = false)
+                    cancelReminder(schedule.id)
                     if (_uiState.value.editingId == schedule.id) cancelEditing()
                     _uiState.value = _uiState.value.copy(noticeMessage = "Horario eliminado en la app. Revisa la confirmación del cambio en el ESP32.", errorMessage = null)
                 }
-                .onFailure { _uiState.value = _uiState.value.copy(errorMessage = "No se pudo eliminar el horario.", noticeMessage = null) }
+                .onFailure { if (it is CancellationException) throw it; _uiState.value = _uiState.value.copy(isSaving = false, errorMessage = "No se pudo eliminar el horario.", noticeMessage = null) }
         }
     }
 
     fun setScheduleActive(schedule: FeedingScheduleEntity, active: Boolean) {
+        if (_uiState.value.isSaving || _uiState.value.isPlanSaving) return
+        _uiState.value = _uiState.value.copy(isSaving = true)
         viewModelScope.launch {
             runCatching { repository.setFeedingScheduleActive(schedule, active) }
                 .onSuccess {
+                    _uiState.value = _uiState.value.copy(isSaving = false)
                     val updated = schedule.copy(isActive = active)
-                    val scheduled = if (active) reminderScheduler.schedule(updated) else { reminderScheduler.cancel(schedule.id); true }
+                    val scheduled = if (active) scheduleReminder(updated) else { cancelReminder(schedule.id); true }
                     _uiState.value = _uiState.value.copy(
                         noticeMessage = when {
                             !active -> "Rutina pausada en la app. Revisa la confirmación del cambio en el ESP32."
@@ -461,13 +515,13 @@ class FeedingViewModel(
                         errorMessage = null
                     )
                 }
-                .onFailure { _uiState.value = _uiState.value.copy(errorMessage = "No se pudo actualizar la rutina.", noticeMessage = null) }
+                .onFailure { if (it is CancellationException) throw it; _uiState.value = _uiState.value.copy(isSaving = false, errorMessage = "No se pudo actualizar la rutina.", noticeMessage = null) }
         }
     }
 
     fun rescheduleReminders() {
         viewModelScope.launch {
-            _uiState.value.schedules.filter { it.isActive }.forEach { schedule -> reminderScheduler.schedule(schedule) }
+            _uiState.value.schedules.filter { it.isActive }.forEach { schedule -> scheduleReminder(schedule) }
         }
     }
 
@@ -478,7 +532,10 @@ class FeedingViewModel(
         )
     }
 
+    private fun scheduleReminder(schedule: FeedingScheduleEntity): Boolean = runCatching { reminderScheduler.schedule(schedule) }.getOrDefault(false)
+    private fun cancelReminder(id: Long) { runCatching { reminderScheduler.cancel(id) } }
+
     private inline fun updateDraft(transform: FeedingUiState.() -> FeedingUiState) {
-        _uiState.value = _uiState.value.transform()
+        if (!_uiState.value.isSaving && !_uiState.value.isPlanSaving) _uiState.value = _uiState.value.transform()
     }
 }

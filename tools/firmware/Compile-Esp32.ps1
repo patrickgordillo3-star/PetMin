@@ -23,6 +23,9 @@ $librariesPath = Join-Path $ArduinoRoot 'libraries'
 if (-not (Test-Path -LiteralPath $librariesPath -PathType Container)) {
     throw "No se encontro la carpeta de librerias: $librariesPath"
 }
+if (-not (Test-Path -LiteralPath (Join-Path $librariesPath 'WiFiManager/WiFiManager.h') -PathType Leaf)) {
+    throw 'Falta WiFiManager de tzapu en Arduino/libraries/WiFiManager. Instalalo desde el gestor de librerias de Arduino IDE.'
+}
 if (-not $CliPath) {
     $command = Get-Command arduino-cli -ErrorAction SilentlyContinue
     if ($command) { $CliPath = $command.Source }

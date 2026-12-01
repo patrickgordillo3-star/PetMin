@@ -34,6 +34,13 @@ fun MqttMonitorPanel(monitor: MqttViewModel) {
             Text("Última telemetría: " + (state.lastReceivedAt?.let {
                 java.text.DateFormat.getTimeInstance().format(java.util.Date(it))
             } ?: "Sin confirmación reciente"))
+            if (state.lastReceivedAt != null) {
+                Text("Apertura por reto: " + if (state.supportsChallengeFeeding) "compatible" else "sin soporte confirmado")
+                if (!state.supportsChallengeFeeding) {
+                    Text("Carga el firmware actualizado en el ESP32 y espera su nueva telemetría. Después confirma el plan en Comidas.",
+                        style = MaterialTheme.typography.bodySmall)
+                }
+            }
             if (!state.sessionStarted) {
                 Text("Usuario MQTT: petmin-app-test-001", style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(value = password, onValueChange = { password = it },
@@ -64,13 +71,9 @@ fun MqttMonitorPanel(monitor: MqttViewModel) {
             } else {
                 OutlinedButton(enabled = !controls.busy, onClick = monitor::disconnect) { Text("Desconectar") }
             }
-            Text("La apertura automática sigue los horarios confirmados en el ESP32. Terminar el reto no envía una orden de apertura.",
-                style = MaterialTheme.typography.bodySmall)
             if (controls.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             controls.notice?.takeIf { it != state.error }?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            Text("La conexión se recuerda de forma cifrada y se restablece al abrir la app. Desconectar borra la credencial guardada. El estado depende de la conexión real.",
-                style = MaterialTheme.typography.bodySmall)
         }
     }
 }

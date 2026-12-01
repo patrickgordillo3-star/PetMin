@@ -5,7 +5,7 @@
     android:minResizeWidth="180dp"
     android:minResizeHeight="120dp"
     android:updatePeriodMillis="1800000"
-    android:initialLayout="@layout/widget_petmin_compact"
+    android:initialLayout="@layout/glance_default_loading_layout"
     android:previewLayout="@layout/widget_petmin_home"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen"

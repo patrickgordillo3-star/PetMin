@@ -10,8 +10,8 @@ acl_file /etc/mosquitto/petmin/acl
 certfile /etc/mosquitto/petmin/certs/fullchain.pem
 keyfile /etc/mosquitto/petmin/certs/privkey.pem
 
-persistence true
-persistence_location /var/lib/mosquitto/
+# Keep persistence configuration in the main Debian mosquitto.conf; do not
+# duplicate persistence_location when installing this as an included file.
 log_type error
 log_type warning
 log_type notice

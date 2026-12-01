@@ -8,6 +8,7 @@ import com.tecsup.petmin.data.PetProfileDao
 import com.tecsup.petmin.data.PetProfileEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -59,7 +60,7 @@ class FeedingViewModelTest {
         assertEquals(2, dao.schedules.value.size)
         assertEquals(2, dao.schedules.value.map { it.id }.distinct().size)
         assertEquals(setOf(480, 1140), dao.schedules.value.map { it.timeMinutes }.toSet())
-        assertTrue(dao.schedules.value.all { it.daysOfWeekMask == com.tecsup.petmin.data.DayOfWeekMask.ALL_DAYS && it.startDateEpochDay == null })
+        assertTrue(dao.schedules.value.all { it.daysOfWeekMask == com.tecsup.petmin.data.DayOfWeekMask.ALL_DAYS && it.startDateEpochDay == viewModel.uiState.value.selectedDateEpochDay })
         assertEquals(2, scheduler.activeSchedules.size)
         assertFalse(viewModel.uiState.value.isPlanOpen)
     }
@@ -348,12 +349,73 @@ class FeedingViewModelTest {
         assertEquals(null, vm.challengeFor(1, at))
     }
 
+    @Test fun rapidSaveTapsCannotInsertDuplicateSchedulesOrPlans() = runTest {
+        for (plan in listOf(false, true)) {
+            dao = ScheduleDao()
+            scheduler = FakeReminderScheduler(true)
+            val vm = viewModel()
+            if (plan) {
+                vm.beginMealPlan(); vm.customizeMealPlan()
+                vm.updatePlanMeal(vm.uiState.value.planMeals.single().draftId) { copy(time = "12:00", portionLevel = 50) }
+            } else {
+                vm.beginNewSchedule(); vm.updateTime("12:00"); vm.updatePortion(50)
+            }
+            val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+            dao.saveGate = gate
+            if (plan) { vm.saveMealPlan(); vm.saveMealPlan() } else { vm.saveSchedule(); vm.saveSchedule() }
+            assertEquals(1, dao.saveCalls)
+            gate.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(1, dao.schedules.value.size)
+            assertFalse(vm.uiState.value.isSaving)
+            assertFalse(vm.uiState.value.isPlanSaving)
+        }
+    }
+
+    @Test fun notificationFailureDoesNotSkipOtherMealsOrUndoSavedData() = runTest {
+        dao = ScheduleDao()
+        scheduler = FakeReminderScheduler(false)
+        val vm = viewModel()
+        vm.beginMealPlan(); vm.chooseMealCount(3)
+        vm.uiState.value.planMeals.forEachIndexed { index, draft -> vm.updatePlanMeal(draft.draftId) { copy(time = "${10 + index}:00", portionLevel = 50) } }
+        vm.saveMealPlan()
+        advanceUntilIdle()
+        assertEquals(3, dao.schedules.value.size)
+        assertEquals(3, scheduler.attempts)
+        assertFalse(vm.uiState.value.isPlanSaving)
+    }
+
+    @Test fun failedScheduleLoadIsVisibleAndCanBeRetriedWithoutSavingAnEmptyReplacement() = runTest {
+        dao = ScheduleDao().apply { failReads = true }
+        scheduler = FakeReminderScheduler(true)
+        val vm = viewModel()
+        assertFalse(vm.uiState.value.isLoading)
+        assertTrue(vm.uiState.value.loadErrorMessage != null)
+        vm.updateTime("12:00"); vm.updatePortion(50); vm.saveSchedule()
+        assertEquals(0, dao.saveCalls)
+        dao.failReads = false
+        vm.retryLoading()
+        assertEquals(null, vm.uiState.value.loadErrorMessage)
+    }
+
+    @Test fun newWeeklyPlanBeginsOnTheSelectedFutureDate() = runTest {
+        dao = ScheduleDao(); scheduler = FakeReminderScheduler(true)
+        val vm = viewModel()
+        val future = com.tecsup.petmin.data.FeedingCalendarPlanner.today() + 7
+        vm.selectCalendarDate(future); vm.beginMealPlan(); vm.customizeMealPlan()
+        vm.updatePlanMeal(vm.uiState.value.planMeals.single().draftId) { copy(time = "12:00", portionLevel = 50) }
+        vm.saveMealPlan(); advanceUntilIdle()
+        assertEquals(future, dao.schedules.value.single().startDateEpochDay)
+    }
+
     private fun viewModel() = FeedingViewModel(PetMinRepository(ProfileDao(), dao), scheduler)
 
     private class FakeReminderScheduler(private val canSchedule: Boolean) : FeedingReminderScheduler {
+        var attempts = 0
         val activeSchedules = mutableMapOf<Long, FeedingScheduleEntity>()
         val cancelled = mutableListOf<Long>()
         override fun schedule(schedule: FeedingScheduleEntity, nowEpochMillis: Long): Boolean {
+            attempts++
             if (canSchedule) activeSchedules[schedule.id] = schedule
             return canSchedule
         }
@@ -368,11 +430,19 @@ class FeedingViewModelTest {
     }
 
     private class ScheduleDao : FeedingScheduleDao {
+        var failReads = false
+        var saveGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+        var saveCalls = 0
         val schedules = MutableStateFlow<List<FeedingScheduleEntity>>(emptyList())
-        override fun observeSchedules(): Flow<List<FeedingScheduleEntity>> = schedules
+        override fun observeSchedules(): Flow<List<FeedingScheduleEntity>> = kotlinx.coroutines.flow.flow {
+            if (failReads) error("simulated Room failure")
+            emitAll(schedules)
+        }
         override suspend fun getById(scheduleId: Long): FeedingScheduleEntity? = schedules.value.firstOrNull { it.id == scheduleId }
         override suspend fun getAllSchedules(): List<FeedingScheduleEntity> = schedules.value
         override suspend fun upsert(schedule: FeedingScheduleEntity): Long {
+            saveCalls++
+            saveGate?.await()
             val id = schedule.id.takeIf { it != 0L } ?: (schedules.value.maxOfOrNull { it.id } ?: 0L) + 1L
             schedules.value = schedules.value.filterNot { it.id == id } + schedule.copy(id = id)
             return id

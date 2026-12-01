@@ -72,8 +72,6 @@ fun VisualPortionSelector(level: Int?, onChange: (Int) -> Unit, enabled: Boolean
             Text("Menos", style = MaterialTheme.typography.labelMedium)
             Text("Más", style = MaterialTheme.typography.labelMedium)
         }
-        Text("El dibujo es orientativo. Ajusta la salida observando el plato con una persona adulta; el nivel no equivale a gramos ni es una recomendación de ración.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

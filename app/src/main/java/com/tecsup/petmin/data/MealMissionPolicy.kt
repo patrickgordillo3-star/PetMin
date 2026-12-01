@@ -1,6 +1,6 @@
 package com.tecsup.petmin.data
 
-/** Ventanas educativas; el juego no controla la apertura programada del dispositivo. */
+/** El reto identifica una comida concreta; el ESP32 arbitra reto y respaldo por horario. */
 object MealMissionPolicy {
     fun challengeMeals(schedules: List<FeedingScheduleEntity>, now: Long): List<ScheduledMeal> {
         val today = FeedingCalendarPlanner.localDateEpochDay(now)
@@ -24,8 +24,9 @@ object MealMissionPolicy {
         mission.missionStatus == "COMPLETED" && mission.correctAnswers == 5 && mission.questionCount == 5 &&
             ((mission.portionLevel != null && VisualPortion.isValid(mission.portionLevel) && mission.amountGrams == null) ||
                 (mission.portionLevel == null && mission.amountGrams?.let { it in 1..5000 } == true)) &&
-            dueMeals(schedules, now).any {
+            challengeMeals(schedules, now).any {
                 it.schedule.id == mission.scheduleId && it.scheduledAtEpochMillis == mission.scheduledAtEpochMillis &&
+                    now <= it.scheduledAtEpochMillis + 30_000 &&
                     it.schedule.amountGrams == mission.amountGrams && it.schedule.portionLevel == mission.portionLevel
             }
 }

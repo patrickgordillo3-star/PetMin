@@ -28,6 +28,8 @@ class PetMinNavigationTest {
 
     @Before
     fun waitForWelcomeToFinish() {
+        org.junit.Assume.assumeTrue("Las pruebas de navegación requieren una cuenta de prueba ya autenticada.",
+            runCatching { com.google.firebase.auth.FirebaseAuth.getInstance().currentUser != null }.getOrDefault(false))
         previousServerUrl = composeRule.activity.getSharedPreferences("petmin_ollama", android.content.Context.MODE_PRIVATE)
             .getString("base_url", null)
         composeRule.waitUntil(timeoutMillis = 10_000) {
@@ -57,7 +59,7 @@ class PetMinNavigationTest {
         composeRule.onNodeWithText("Escribe aquí…").assertIsDisplayed()
 
         composeRule.onNodeWithTag("tabGame").performClick()
-        composeRule.onNodeWithText("Reto de cuidado").assertIsDisplayed()
+        composeRule.onNodeWithText("Reto de preguntas").assertIsDisplayed()
         composeRule.onNodeWithTag("gameHistoryToggle").performScrollTo().assertIsDisplayed()
 
         composeRule.onNodeWithTag("tabHome").performClick()
@@ -142,7 +144,21 @@ class PetMinNavigationTest {
     }
 
     @Test
-    fun gameKeepsTheAnsweredQuestionWhenSwitchingTabs() {
+    fun gameAdvancesAutomaticallyAndKeepsProgressWhenSwitchingTabs() {
+        val appContext = composeRule.activity.applicationContext
+        val previousLearnUrl = com.tecsup.petmin.data.learn.LearnStoreConfig.baseUrl(appContext)
+        val server = mockwebserver3.MockWebServer()
+        server.start()
+        val fixture = org.json.JSONArray().apply {
+            com.tecsup.petmin.data.ollama.CareQuizQuestionBank.questions.take(5).forEach { question ->
+                put(org.json.JSONObject().put("topic", question.topic).put("prompt", question.prompt)
+                    .put("options", org.json.JSONArray(question.options + "Alternativa de prueba"))
+                    .put("correctAnswer", question.correctAnswer).put("explanation", question.explanation))
+            }
+        }
+        server.enqueue(mockwebserver3.MockResponse.Builder().code(200).body(fixture.toString()).build())
+        com.tecsup.petmin.data.learn.LearnStoreConfig.save(appContext, server.url("/").toString())
+        try {
         composeRule.onNodeWithTag("tabGame").performClick()
         composeRule.waitUntil(timeoutMillis = 10_000) {
             composeRule.onAllNodesWithText("Pregunta 1 de 5").fetchSemanticsNodes().isNotEmpty()
@@ -150,13 +166,21 @@ class PetMinNavigationTest {
         val question = com.tecsup.petmin.data.ollama.CareQuizQuestionBank.questions.first {
             composeRule.onAllNodesWithText(it.prompt).fetchSemanticsNodes().isNotEmpty()
         }
-        val option = "${('A' + question.correctAnswer)}. ${question.options[question.correctAnswer]}"
+        val option = question.options[question.correctAnswer]
         composeRule.onNodeWithText(option).performScrollTo().performClick().assertIsSelected()
-        composeRule.onNodeWithText("Comprobar respuesta").performScrollTo().performClick()
+        composeRule.onNodeWithText("Comprobar respuesta").assertDoesNotExist()
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText("Pregunta 2 de 5").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Pregunta 2 de 5").assertIsDisplayed()
         composeRule.onNodeWithTag("tabLearn").performClick()
         composeRule.onNodeWithTag("tabGame").performClick()
-        composeRule.onNodeWithText(question.prompt).performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Siguiente pregunta").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Pregunta 2 de 5").assertIsDisplayed()
+        composeRule.onNodeWithText("Siguiente pregunta").assertDoesNotExist()
+        } finally {
+            com.tecsup.petmin.data.learn.LearnStoreConfig.save(appContext, previousLearnUrl)
+            server.close()
+        }
     }
 
     @Test
@@ -178,6 +202,8 @@ class PetMinNavigationTest {
         val intent = android.content.Intent(activity.intent).apply {
             flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra(com.tecsup.petmin.data.PetMinReminderScheduler.EXTRA_MISSION_ID, "early-notification-test")
+            putExtra(com.tecsup.petmin.data.PetMinReminderScheduler.EXTRA_ACCOUNT_UID,
+                com.tecsup.petmin.data.auth.AccountStorage.activeUid(activity))
             putExtra(com.tecsup.petmin.data.PetMinReminderScheduler.EXTRA_SCHEDULE_ID, Long.MAX_VALUE)
             putExtra(com.tecsup.petmin.data.PetMinReminderScheduler.EXTRA_MISSION_SCHEDULED_AT, scheduledAt)
             putExtra(com.tecsup.petmin.data.PetMinReminderScheduler.EXTRA_MISSION_AMOUNT_GRAMS, 1)
@@ -216,7 +242,7 @@ class PetMinNavigationTest {
         composeRule.onNodeWithTag("homeGame").assertIsDisplayed()
         capture("inicio")
         composeRule.onNodeWithTag("homeGame").performClick()
-        composeRule.onNodeWithText("Reto de cuidado").assertIsDisplayed()
+        composeRule.onNodeWithText("Reto de preguntas").assertIsDisplayed()
         capture("juego")
         composeRule.onNodeWithTag("tabLearn").performClick()
         composeRule.onNodeWithText("Escribe aquí…").assertIsDisplayed()

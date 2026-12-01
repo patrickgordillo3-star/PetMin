@@ -15,28 +15,28 @@ class MealServoRepositoryTest {
     @Before fun setup() { Dispatchers.setMain(UnconfinedTestDispatcher()) }
     @After fun cleanup() { Dispatchers.resetMain() }
 
-    @Test fun fifthCorrectAnswerAwardsPointsWithoutOpeningAndReloadDoesNotRepeatPoints() = runTest {
+    @Test fun fifthCorrectAnswerOpensTheScheduledMealOnceAndAwardsPointsOnce() = runTest {
         val f = Fixture()
         val vm = f.viewModel()
         val store = ViewModelStore().apply { put("learn", vm) }
         try {
-            vm.startMission(f.schedule.id, f.mealTime, f.schedule.amountGrams)
+            vm.startMission(f.schedule.id, f.mealTime, f.schedule.amountGrams, f.schedule.portionLevel)
             repeat(4) { index ->
                 vm.selectQuizAnswer(careQuizQuestions[index].correctAnswer)
                 vm.submitQuizAnswer()
-                vm.nextQuizQuestion()
+                advanceUntilIdle()
             }
             assertEquals(0, f.mqtt.calls)
             vm.selectQuizAnswer(careQuizQuestions.last().correctAnswer)
             vm.submitQuizAnswer()
-            assertEquals(0, f.mqtt.calls)
-            assertEquals("PLANNED", f.rows.row!!.feedingStatus)
+            assertEquals(1, f.mqtt.calls)
+            assertEquals("SERVO_APPLIED", f.rows.row!!.feedingStatus)
             assertEquals(10, f.rows.row!!.pointsAwarded)
-            assertTrue(vm.uiState.value.servoNotice!!.contains("horario"))
+            assertTrue(vm.uiState.value.servoNotice!!.contains("confirmó"))
             vm.submitQuizAnswer()
-            vm.startMission(f.schedule.id, f.mealTime, f.schedule.amountGrams)
+            vm.startMission(f.schedule.id, f.mealTime, f.schedule.amountGrams, f.schedule.portionLevel)
             vm.retryMissionSave()
-            assertEquals(0, f.mqtt.calls)
+            assertEquals(1, f.mqtt.calls)
             assertEquals(10, f.rows.row!!.pointsAwarded)
         } finally { store.clear() }
     }
@@ -53,12 +53,61 @@ class MealServoRepositoryTest {
         assertEquals(0, f.mqtt.calls)
     }
 
+    @Test fun reopeningAMissionRestoresTheSameQuestionsAndProgressWithoutGeneratingAgain() = runTest {
+        val f = Fixture()
+        val first = f.viewModel()
+        first.startMission(f.schedule.id, f.mealTime, 40)
+        first.selectQuizAnswer(careQuizQuestions.first().correctAnswer)
+        first.submitQuizAnswer()
+        assertNotNull(f.rows.row!!.questionsSnapshot)
+        f.generatedQuestions = f.generatedQuestions.reversed()
+        val reopened = f.viewModel()
+        reopened.startMission(f.schedule.id, f.mealTime, 40)
+        assertEquals(1, f.generationCalls)
+        assertEquals(1, reopened.uiState.value.quizScore)
+        assertEquals(1, reopened.uiState.value.quizQuestionIndex)
+        assertEquals(careQuizQuestions[1].prompt, reopened.currentQuizQuestion.prompt)
+        assertEquals(0, f.mqtt.calls)
+    }
+
+    @Test fun legacyProgressWithoutQuestionsIsResetExplicitlyButCompletedPointsArePreserved() = runTest {
+        val f = Fixture()
+        f.rows.row = FeedingOccurrenceEntity(f.id, 1, f.mealTime, 40, missionStatus = "IN_PROGRESS", correctAnswers = 2)
+        val vm = f.viewModel()
+        vm.startMission(1, f.mealTime, 40)
+        assertEquals(0, vm.uiState.value.quizScore)
+        assertEquals(0, vm.uiState.value.quizQuestionIndex)
+        assertNotNull(vm.uiState.value.quizNotice)
+        val completed = Fixture().apply { completed() }
+        val finished = completed.viewModel()
+        finished.startMission(1, completed.mealTime, 40)
+        assertEquals("COMPLETED", completed.rows.row!!.missionStatus)
+        assertEquals(5, finished.uiState.value.quizScore)
+    }
+
+    @Test fun recoveryAfterTheFifthAnswerFinishesTheMissionOnlyOnce() = runTest {
+        val f = Fixture()
+        f.rows.row = FeedingOccurrenceEntity(f.id, 1, f.mealTime, 40,
+            missionStatus = "IN_PROGRESS", correctAnswers = 5,
+            questionsSnapshot = MissionQuestions.encode(f.generatedQuestions))
+        val vm = f.viewModel()
+        vm.startMission(1, f.mealTime, 40)
+        assertEquals("COMPLETED", vm.uiState.value.mission!!.missionStatus)
+        assertTrue(vm.uiState.value.quizAnswered)
+        assertEquals(5, vm.uiState.value.quizScore)
+        assertEquals(10, f.rows.row!!.pointsAwarded)
+        vm.startMission(1, f.mealTime, 40)
+        assertEquals(10, f.rows.row!!.pointsAwarded)
+        assertEquals(0, f.generationCalls)
+        assertEquals(0, f.mqtt.calls)
+    }
+
     @Test fun restartingAfterSaveErrorDoesNotBlockFreeQuiz() = runTest {
         val f = Fixture()
         val vm = f.viewModel()
         val store = ViewModelStore().apply { put("learn", vm) }
         try {
-            vm.startMission(f.schedule.id, f.mealTime, f.schedule.amountGrams)
+            vm.startMission(f.schedule.id, f.mealTime, f.schedule.amountGrams, f.schedule.portionLevel)
             f.rows.failSave = true
             vm.selectQuizAnswer(careQuizQuestions.first().correctAnswer)
             vm.submitQuizAnswer()
@@ -156,13 +205,15 @@ class MealServoRepositoryTest {
             completed()
             schedule = schedule.copy(amountGrams = null, portionLevel = 63)
             rows.row = rows.row!!.copy(amountGrams = null, portionLevel = 63)
+            mqtt.state.value = mqtt.state.value.copy(supportsChallengeFeeding = false)
         }
         assertTrue(f.service.openForCompletedMission(f.id).contains("soporte"))
         assertEquals(0, f.mqtt.calls)
         assertEquals("PLANNED", f.rows.row!!.feedingStatus)
-        f.mqtt.state.value = f.mqtt.state.value.copy(supportsTimedOpen = true, maxOpenMs = 3_000)
+        f.mqtt.state.value = f.mqtt.state.value.copy(supportsTimedOpen = true, supportsChallengeFeeding = true, maxOpenMs = 3_000)
+        f.confirmPlan()
         assertTrue(f.service.openForCompletedMission(f.id).contains("confirmó"))
-        assertEquals(63, f.mqtt.lastPortion)
+        assertEquals(f.mealTime, f.mqtt.lastOccurrence)
         assertEquals(1, f.mqtt.calls)
         assertNull(f.rows.row!!.amountGrams)
         f.service.openForCompletedMission(f.id)
@@ -181,13 +232,101 @@ class MealServoRepositoryTest {
         assertEquals("PLANNED", f.rows.row!!.feedingStatus)
     }
 
+    @Test fun earlyCompletionOpensOnlyInsideTheConfiguredWindow() = runTest {
+        val f = Fixture().apply { completed() }
+        f.clock = f.mealTime - 10 * 60_000
+        f.mqtt.state.value = f.mqtt.state.value.copy(lastReceivedAt = f.clock)
+        assertTrue(f.service.openForCompletedMission(f.id).contains("confirmó"))
+        assertEquals(f.mealTime, f.mqtt.lastOccurrence)
+        assertEquals(1, f.mqtt.calls)
+        f.clock = f.mealTime
+        f.mqtt.state.value = f.mqtt.state.value.copy(lastReceivedAt = f.clock)
+        f.service.openForCompletedMission(f.id)
+        assertEquals(1, f.mqtt.calls)
+        val early = Fixture().apply { completed(); clock = mealTime - 31 * 60_000 }
+        early.mqtt.state.value = early.mqtt.state.value.copy(lastReceivedAt = early.clock)
+        early.service.openForCompletedMission(early.id)
+        assertEquals(0, early.mqtt.calls)
+        assertEquals("PLANNED", early.rows.row!!.feedingStatus)
+    }
+
+    @Test fun unconfirmedPlanNeverFallsBackToAnUntrackedOpenCommand() = runTest {
+        val f = Fixture().apply { completed() }
+        f.mqtt.state.value = f.mqtt.state.value.copy(scheduleVersion = "different-plan")
+        assertTrue(f.service.openForCompletedMission(f.id).contains("Sincroniza"))
+        assertEquals(0, f.mqtt.calls)
+        assertEquals("PLANNED", f.rows.row!!.feedingStatus)
+    }
+
+    @Test fun completedQuizOfflineKeepsItsPointsAndDoesNotSendAnOpening() = runTest {
+        val f = Fixture()
+        f.mqtt.state.value = PetMinMqttState()
+        val vm = f.viewModel()
+        vm.startMission(1, f.mealTime, null, 50)
+        careQuizQuestions.forEach { question ->
+            vm.selectQuizAnswer(question.correctAnswer)
+            vm.submitQuizAnswer()
+            vm.nextQuizQuestion()
+        }
+        assertEquals("COMPLETED", f.rows.row!!.missionStatus)
+        assertEquals(10, f.rows.row!!.pointsAwarded)
+        assertEquals(0, f.mqtt.calls)
+        assertTrue(vm.uiState.value.servoNotice!!.contains("no está disponible"))
+    }
+
+    @Test fun firmwareUpgradeAllowsCheckingANeverSentOpeningWithoutRepeatingTheQuizOrPoints() = runTest {
+        val f = Fixture()
+        f.mqtt.state.value = f.mqtt.state.value.copy(supportsChallengeFeeding = false)
+        val vm = f.viewModel()
+        vm.startMission(1, f.mealTime, null, 50)
+        careQuizQuestions.forEach { question ->
+            vm.selectQuizAnswer(question.correctAnswer)
+            vm.submitQuizAnswer()
+            vm.nextQuizQuestion()
+        }
+        assertEquals(0, f.mqtt.calls)
+        assertTrue(vm.uiState.value.canCheckMealOpening)
+        assertTrue(vm.uiState.value.servoNotice!!.contains("instalar la app no actualiza el ESP32"))
+        assertEquals(10, f.rows.row!!.pointsAwarded)
+        f.mqtt.state.value = f.mqtt.state.value.copy(supportsChallengeFeeding = true)
+        f.confirmPlan()
+        vm.checkCompletedMealOpening()
+        assertEquals(1, f.mqtt.calls)
+        assertEquals("SERVO_APPLIED", vm.uiState.value.mission!!.feedingStatus)
+        assertFalse(vm.uiState.value.canCheckMealOpening)
+        vm.checkCompletedMealOpening()
+        assertEquals(1, f.mqtt.calls)
+        assertEquals(10, f.rows.row!!.pointsAwarded)
+    }
+
+    @Test fun unknownOpeningCannotBeRepeatedWithTheCheckButtonAndFreeQuizClearsItsState() = runTest {
+        val f = Fixture()
+        f.mqtt.reply = null
+        val vm = f.viewModel()
+        vm.startMission(1, f.mealTime, null, 50)
+        careQuizQuestions.forEach { question ->
+            vm.selectQuizAnswer(question.correctAnswer)
+            vm.submitQuizAnswer()
+            vm.nextQuizQuestion()
+        }
+        advanceTimeBy(10_001)
+        runCurrent()
+        assertEquals("SERVO_UNKNOWN", vm.uiState.value.mission!!.feedingStatus)
+        assertFalse(vm.uiState.value.canCheckMealOpening)
+        vm.checkCompletedMealOpening()
+        assertEquals(1, f.mqtt.calls)
+        vm.startRandomQuiz()
+        assertFalse(vm.uiState.value.canCheckMealOpening)
+        assertNull(vm.uiState.value.mission)
+    }
+
     private class Fixture {
-        val clock = System.currentTimeMillis()
+        var clock = System.currentTimeMillis() / 60_000 * 60_000
         val mealTime = clock / 60_000 * 60_000
         private val minute = java.util.Calendar.getInstance().apply { timeInMillis = mealTime }.let {
             it.get(java.util.Calendar.HOUR_OF_DAY) * 60 + it.get(java.util.Calendar.MINUTE)
         }
-        var schedule = FeedingScheduleEntity(id = 1, timeMinutes = minute, amountGrams = 40)
+        var schedule = FeedingScheduleEntity(id = 1, timeMinutes = minute, amountGrams = null, portionLevel = 50)
         val id = FeedingOccurrenceEntity.idFor(1, mealTime)
         val rows = Rows()
         val mqtt = FakeMqtt().apply { state.value = state.value.copy(lastReceivedAt = clock) }
@@ -200,22 +339,32 @@ class MealServoRepositoryTest {
             override suspend fun delete(schedule: FeedingScheduleEntity) = Unit
             override suspend fun setActive(scheduleId: Long, active: Boolean, updatedAt: Long) = Unit
         }
-        fun repository() = MealServoRepository(rows, rows, scheduleDao, mqtt) { clock }
+        fun confirmPlan() { mqtt.state.value = mqtt.state.value.copy(scheduleVersion = AutomaticFeedingPlan.from(listOf(schedule), 3000).version) }
+        init { confirmPlan() }
+        fun repository() = MealServoRepository(rows, rows, scheduleDao, mqtt, zoneProvider = { java.util.TimeZone.getDefault() }) { clock }
         val service = repository()
-        fun completed() { rows.row = FeedingOccurrenceEntity(id, 1, mealTime, 40, missionStatus = "COMPLETED", correctAnswers = 5) }
+        fun completed() { rows.row = FeedingOccurrenceEntity(id, 1, mealTime, schedule.amountGrams, portionLevel = schedule.portionLevel, missionStatus = "COMPLETED", correctAnswers = 5) }
+        var generatedQuestions = careQuizQuestions.map { OllamaQuizQuestion(it.topic, it.prompt, it.options, it.correctAnswer, it.explanation) }
+        var generationCalls = 0
         fun viewModel() = LearnViewModel(object : OllamaChatRepository {
             override suspend fun sendConversation(messages: List<OllamaChatMessage>) = ""
-        }, FeedingMissionRepository(rows))
+            override suspend fun generateCareQuiz(): List<OllamaQuizQuestion> { generationCalls++; return generatedQuestions }
+        }, FeedingMissionRepository(rows), service)
     }
 
     private class FakeMqtt : MqttRepository {
         override val state = MutableStateFlow(PetMinMqttState(brokerConnected = true, subscriptionsReady = true,
-            availability = "online", servoEnabled = true, deviceSession = "test-session", lastReceivedAt = System.currentTimeMillis()))
+            availability = "online", servoEnabled = true, deviceSession = "test-session", lastReceivedAt = System.currentTimeMillis(), supportsTimedOpen = true, supportsScheduledFeeding = true, supportsChallengeFeeding = true, maxOpenMs = 3000))
         override val acknowledgement = MutableStateFlow<ServoAcknowledgement?>(null)
         var reply: Boolean? = true
         var fail = false
         var calls = 0
         var lastPortion: Int? = null
+        var lastOccurrence: Long? = null
+        override suspend fun completeMeal(id: String, scheduleId: Long, scheduledAt: Long, version: String) {
+            lastOccurrence = scheduledAt
+            command(id, "completeMeal")
+        }
         override suspend fun connect(password: String) = Unit
         override suspend fun disconnect() = Unit
         override suspend fun openPortion(id: String, level: Int) {
@@ -243,6 +392,18 @@ class MealServoRepositoryTest {
             return 1
         }
         override suspend fun upsert(occurrence: FeedingOccurrenceEntity) { row = occurrence }
+        override suspend fun startIfPending(id: String, now: Long): Int {
+            val current = row ?: return 0
+            if (current.occurrenceId != id || current.missionStatus != "PENDING") return 0
+            row = current.copy(missionStatus = "IN_PROGRESS", updatedAtEpochMillis = now)
+            return 1
+        }
+        override suspend fun replaceQuestions(id: String, expected: String?, snapshot: String, now: Long): Int {
+            val current = row ?: return 0
+            if (current.occurrenceId != id || current.missionStatus == "COMPLETED" || current.questionsSnapshot != expected) return 0
+            row = current.copy(questionsSnapshot = snapshot, correctAnswers = 0, updatedAtEpochMillis = now)
+            return 1
+        }
         override suspend fun completeMission(occurrenceId: String, correctAnswers: Int, completedAt: Long, points: Int): Int {
             val r = row ?: return 0
             if (r.missionStatus == "COMPLETED") return 0

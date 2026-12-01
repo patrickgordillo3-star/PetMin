@@ -71,6 +71,18 @@ class FeedingMissionRepositoryTest {
         override suspend fun upsert(occurrence: FeedingOccurrenceEntity) {
             rows.value = rows.value.filterNot { it.occurrenceId == occurrence.occurrenceId } + occurrence
         }
+        override suspend fun startIfPending(id: String, now: Long): Int {
+            val current = get(id) ?: return 0
+            if (current.missionStatus != "PENDING") return 0
+            upsert(current.copy(missionStatus = "IN_PROGRESS", updatedAtEpochMillis = now))
+            return 1
+        }
+        override suspend fun replaceQuestions(id: String, expected: String?, snapshot: String, now: Long): Int {
+            val current = get(id) ?: return 0
+            if (current.missionStatus == "COMPLETED" || current.questionsSnapshot != expected) return 0
+            upsert(current.copy(questionsSnapshot = snapshot, correctAnswers = 0, updatedAtEpochMillis = now))
+            return 1
+        }
         override suspend fun completeMission(occurrenceId: String, correctAnswers: Int, completedAt: Long, points: Int): Int {
             val current = get(occurrenceId) ?: return 0
             if (current.missionStatus == "COMPLETED") return 0

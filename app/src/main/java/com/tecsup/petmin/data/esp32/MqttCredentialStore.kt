@@ -12,7 +12,10 @@ import javax.crypto.spec.GCMParameterSpec
 
 /** Solo guarda la credencial cifrada, excluida de copias de seguridad. */
 class MqttCredentialStore(context: Context) {
-    private val file = File(context.noBackupFilesDir, "mqtt-session.bin")
+    private val file = File(context.noBackupFilesDir,
+        if (com.tecsup.petmin.data.auth.AccountStorage.activeUid(context) == com.tecsup.petmin.data.auth.AccountStorage.legacyOwner(context) &&
+            com.tecsup.petmin.data.auth.AccountStorage.activeUid(context) != null) "mqtt-session.bin"
+        else "mqtt-session-${com.tecsup.petmin.data.auth.AccountStorage.suffix(context)}.bin")
     private val alias = "petmin-mqtt-session"
     private fun key(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -27,7 +30,7 @@ class MqttCredentialStore(context: Context) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key())
         val encrypted = cipher.doFinal(password.toByteArray(Charsets.UTF_8))
-        val pending = File(file.parentFile, "mqtt-session.pending")
+        val pending = File(file.parentFile, "${file.name}.pending")
         pending.writeBytes(cipher.iv + encrypted)
         check(pending.renameTo(file)) { "No se pudo guardar la sesión MQTT" }
     }

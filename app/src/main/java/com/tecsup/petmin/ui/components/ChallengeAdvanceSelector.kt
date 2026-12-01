@@ -21,7 +21,7 @@ fun ChallengeAdvanceSelector(minutes: Int, onChange: (Int) -> Unit) {
             valueRange = 0f..120f, steps = 23, modifier = Modifier.fillMaxWidth().testTag("challengeAdvance"))
         Text(if (minutes == 0) "Aviso y reto a la hora de la comida." else "Aviso y reto disponibles $minutes minutos antes.",
             style = MaterialTheme.typography.bodyMedium)
-        Text("La hora de apertura de la compuerta no cambia. El reto es opcional y no la adelanta.",
+        Text("Completar el reto puede abrir esta comida antes. Si no se realiza, el horario confirmado en el ESP32 actúa como respaldo sin repetir la apertura.",
             style = MaterialTheme.typography.bodySmall)
     }
 }

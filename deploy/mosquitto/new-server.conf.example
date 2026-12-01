@@ -1,0 +1,14 @@
+# Replace /etc/mosquitto/conf.d/esp32.conf only after preparing the certificate.
+# Persistence and logging remain in /etc/mosquitto/mosquitto.conf.
+per_listener_settings true
+listener 8883
+protocol mqtt
+tls_version tlsv1.2
+allow_anonymous false
+password_file /etc/mosquitto/passwd
+acl_file /etc/mosquitto/petmin/acl
+certfile /etc/mosquitto/petmin/certs/fullchain.pem
+keyfile /etc/mosquitto/petmin/certs/privkey.pem
+max_connections 20
+max_keepalive 60
+message_size_limit 4096

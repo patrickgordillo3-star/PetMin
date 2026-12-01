@@ -3,6 +3,8 @@ package com.tecsup.petmin.viewmodel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -33,23 +35,27 @@ class LearnViewModelTest {
         assertEquals("Si tu mascota parece enferma o actúa de manera extraña, ¿qué debes hacer?", careQuizQuestions.last().prompt)
         careQuizQuestions.forEachIndexed { index, question ->
             assertEquals(3, question.options.size)
-            if (index > 0) viewModel.nextQuizQuestion()
+            assertEquals(index, viewModel.uiState.value.quizQuestionIndex)
             viewModel.selectQuizAnswer(question.correctAnswer)
-            viewModel.submitQuizAnswer()
             assertEquals(true, viewModel.uiState.value.quizCorrect)
             assertEquals(DogExpression.HAPPY, viewModel.dogExpression)
+            advanceUntilIdle()
         }
         assertEquals(5, viewModel.uiState.value.quizScore)
+        assertEquals(4, viewModel.uiState.value.quizQuestionIndex)
+        assertTrue(viewModel.uiState.value.quizAnswered)
     }
 
     @Test
     fun incorrectQuizAnswerShowsSadDogAndRetryClearsSelection() = runTest {
         val viewModel = LearnViewModel(FakeChatRepository(response = { "" }))
         viewModel.selectQuizAnswer(0)
-        viewModel.submitQuizAnswer()
 
         assertEquals(false, viewModel.uiState.value.quizCorrect)
+        assertEquals(1L, viewModel.uiState.value.quizAnswerSequence)
         assertEquals(DogExpression.SAD, viewModel.dogExpression)
+        advanceUntilIdle()
+        assertEquals(0, viewModel.uiState.value.quizQuestionIndex)
         viewModel.retryQuizAnswer()
 
         assertEquals(null, viewModel.uiState.value.quizSelectedAnswer)
@@ -57,6 +63,24 @@ class LearnViewModelTest {
         assertEquals(null, viewModel.uiState.value.quizCorrect)
         assertEquals(DogExpression.NEUTRAL, viewModel.dogExpression)
         assertEquals(0, viewModel.uiState.value.quizScore)
+        viewModel.selectQuizAnswer(viewModel.currentQuizQuestion.correctAnswer)
+        advanceUntilIdle()
+        assertEquals(1, viewModel.uiState.value.quizScore)
+        assertEquals(1, viewModel.uiState.value.quizQuestionIndex)
+        assertEquals(2L, viewModel.uiState.value.quizAnswerSequence)
+    }
+
+    @Test
+    fun invalidOptionDoesNotEvaluateOrAdvanceTheQuestion() = runTest {
+        val viewModel = LearnViewModel(FakeChatRepository(response = { "" }))
+        viewModel.selectQuizAnswer(-1)
+        viewModel.selectQuizAnswer(viewModel.currentQuizQuestion.options.size)
+        advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.quizAnswered)
+        assertEquals(null, viewModel.uiState.value.quizSelectedAnswer)
+        assertEquals(0, viewModel.uiState.value.quizScore)
+        assertEquals(0, viewModel.uiState.value.quizQuestionIndex)
+        assertEquals(0L, viewModel.uiState.value.quizAnswerSequence)
     }
 
     @Test
@@ -81,8 +105,46 @@ class LearnViewModelTest {
         viewModel.submitQuizAnswer()
         assertEquals(1, viewModel.uiState.value.quizScore)
         assertEquals(null, viewModel.uiState.value.mission)
-        viewModel.nextQuizQuestion()
+        advanceUntilIdle()
         assertEquals("Pregunta generada 1", viewModel.currentQuizQuestion.prompt)
+    }
+
+    @Test
+    fun selectingCorrectAnswerShowsFeedbackThenAdvancesOnceDespiteRepeatedTaps() = runTest {
+        val viewModel = LearnViewModel(FakeChatRepository(response = { "" }))
+        viewModel.selectQuizAnswer(viewModel.currentQuizQuestion.correctAnswer)
+        viewModel.selectQuizAnswer(0)
+        assertEquals(1, viewModel.uiState.value.quizScore)
+        assertEquals(1L, viewModel.uiState.value.quizAnswerSequence)
+        advanceTimeBy(1_999)
+        assertEquals(0, viewModel.uiState.value.quizQuestionIndex)
+        assertEquals(true, viewModel.uiState.value.quizCorrect)
+        advanceUntilIdle()
+        assertEquals(1, viewModel.uiState.value.quizQuestionIndex)
+        assertEquals(1, viewModel.uiState.value.quizScore)
+        assertFalse(viewModel.uiState.value.quizAnswered)
+        assertEquals(null, viewModel.uiState.value.quizSelectedAnswer)
+        assertEquals(DogExpression.NEUTRAL, viewModel.dogExpression)
+        assertEquals(1L, viewModel.uiState.value.quizAnswerSequence)
+    }
+
+    @Test
+    fun newChallengeCancelsThePreviousAnswersPendingAdvance() = runTest {
+        val generated = careQuizQuestions.map {
+            OllamaQuizQuestion(it.topic, it.prompt, it.options, it.correctAnswer, it.explanation)
+        }
+        val viewModel = LearnViewModel(FakeChatRepository(response = { "" }, quiz = { generated }))
+        viewModel.selectQuizAnswer(viewModel.currentQuizQuestion.correctAnswer)
+        viewModel.submitQuizAnswer()
+        advanceTimeBy(1_000)
+        viewModel.restartQuiz()
+        viewModel.selectQuizAnswer(viewModel.currentQuizQuestion.correctAnswer)
+        viewModel.submitQuizAnswer()
+        advanceTimeBy(1_001)
+        assertEquals(0, viewModel.uiState.value.quizQuestionIndex)
+        advanceUntilIdle()
+        assertEquals(1, viewModel.uiState.value.quizQuestionIndex)
+        assertEquals(1, viewModel.uiState.value.quizScore)
     }
 
     @Test
@@ -113,6 +175,19 @@ class LearnViewModelTest {
         assertFalse(viewModel.uiState.value.isGeneratingQuiz)
         assertNotNull(viewModel.uiState.value.quizGenerationError)
         assertTrue(viewModel.uiState.value.quizQuestions.isEmpty())
+    }
+
+    @Test
+    fun purchasedGameStartsEmptyAndNeverAcceptsAPlaceholderAnswer() = runTest {
+        val viewModel = LearnViewModel(FakeChatRepository(response = { "" },
+            quiz = { throw OllamaChatException("No tienes un paquete habilitado.") }), initialQuestions = emptyList())
+        assertTrue(viewModel.uiState.value.quizQuestions.isEmpty())
+        viewModel.selectQuizAnswer(0)
+        assertFalse(viewModel.uiState.value.quizAnswered)
+        viewModel.prepareQuiz()
+        assertTrue(viewModel.uiState.value.quizQuestions.isEmpty())
+        assertEquals("No tienes un paquete habilitado.", viewModel.uiState.value.quizGenerationError)
+        assertEquals(0, viewModel.uiState.value.quizScore)
     }
 
     @Test

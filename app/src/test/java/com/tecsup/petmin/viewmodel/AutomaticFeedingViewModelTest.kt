@@ -19,7 +19,7 @@ class AutomaticFeedingViewModelTest {
     @Before fun setup() { Dispatchers.setMain(UnconfinedTestDispatcher()) }
     @After fun cleanup() { stores.forEach { it.clear() }; Dispatchers.resetMain() }
     private fun vm(rows: MutableStateFlow<List<FeedingScheduleEntity>>, mqtt: Fake): AutomaticFeedingViewModel =
-        AutomaticFeedingViewModel(rows, mqtt).also { value -> stores += ViewModelStore().apply { put("auto", value) } }
+        AutomaticFeedingViewModel(rows, mqtt) { java.util.TimeZone.getTimeZone("America/Lima") }.also { value -> stores += ViewModelStore().apply { put("auto", value) }; value.requestSync() }
 
     @Test fun acknowledgementConfirmsConfigurationButNeverSendsAnOpenCommand() = runTest {
         val mqtt = Fake()
@@ -61,6 +61,38 @@ class AutomaticFeedingViewModelTest {
         val rejecting = Fake().apply { reply = false }
         assertFalse(vm(MutableStateFlow(listOf(meal)), rejecting).state.value.confirmed)
         assertEquals(0, mqtt.openCalls)
+    }
+
+    @Test fun freshConnectionCannotClearAnExistingDevicePlanWithoutAnAdultAction() = runTest {
+        val mqtt = Fake()
+        val vm = AutomaticFeedingViewModel(MutableStateFlow(emptyList()), mqtt)
+        stores += ViewModelStore().apply { put("safe", vm) }
+        assertTrue(mqtt.plans.isEmpty())
+        assertFalse(vm.state.value.confirmed)
+        assertTrue(vm.state.value.canSync)
+        vm.requestSync()
+        assertTrue(mqtt.plans.single().rules.isEmpty())
+    }
+
+    @Test fun databaseReadFailureIsVisibleAndNeverBecomesAnEmptyDevicePlan() = runTest {
+        val mqtt = Fake()
+        val rows = kotlinx.coroutines.flow.flow<List<FeedingScheduleEntity>> { error("simulated Room failure") }
+        val vm = AutomaticFeedingViewModel(rows, mqtt)
+        stores += ViewModelStore().apply { put("failure", vm) }
+        assertFalse(vm.state.value.confirmed)
+        assertTrue(vm.state.value.message.contains("consultar"))
+        assertTrue(mqtt.plans.isEmpty())
+        vm.requestSync()
+        assertTrue(mqtt.plans.isEmpty())
+    }
+
+    @Test fun periodicTelemetryDoesNotCancelThePendingAcknowledgementOrResendThePlan() = runTest {
+        val mqtt = Fake().apply { reply = null }
+        val vm = vm(MutableStateFlow(listOf(meal)), mqtt)
+        mqtt.state.value = mqtt.state.value.copy(uptimeSeconds = 20, lastReceivedAt = System.currentTimeMillis())
+        assertEquals(1, mqtt.plans.size)
+        advanceTimeBy(10_001); runCurrent()
+        assertTrue(vm.state.value.message.contains("No llegó"))
     }
 
     private class Fake : MqttRepository {

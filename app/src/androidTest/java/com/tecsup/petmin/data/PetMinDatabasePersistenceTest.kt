@@ -127,7 +127,7 @@ class PetMinDatabasePersistenceTest {
         legacy.close()
 
         var database = Room.databaseBuilder(context, PetMinDatabase::class.java, databaseName)
-            .addMigrations(PetMinDatabase.MIGRATION_1_2, PetMinDatabase.MIGRATION_2_3, PetMinDatabase.MIGRATION_3_4, PetMinDatabase.MIGRATION_4_5, PetMinDatabase.MIGRATION_5_6, PetMinDatabase.MIGRATION_6_7, PetMinDatabase.MIGRATION_7_8)
+            .addMigrations(PetMinDatabase.MIGRATION_1_2, PetMinDatabase.MIGRATION_2_3, PetMinDatabase.MIGRATION_3_4, PetMinDatabase.MIGRATION_4_5, PetMinDatabase.MIGRATION_5_6, PetMinDatabase.MIGRATION_6_7, PetMinDatabase.MIGRATION_7_8, PetMinDatabase.MIGRATION_8_9)
             .build()
         try {
             assertEquals(PetProfileEntity(name = "Luna", species = "perro", ageYears = 3), database.petProfileDao().observeProfile().first())
@@ -143,7 +143,7 @@ class PetMinDatabasePersistenceTest {
             database.close()
 
             database = Room.databaseBuilder(context, PetMinDatabase::class.java, databaseName)
-                .addMigrations(PetMinDatabase.MIGRATION_1_2, PetMinDatabase.MIGRATION_2_3, PetMinDatabase.MIGRATION_3_4, PetMinDatabase.MIGRATION_4_5, PetMinDatabase.MIGRATION_5_6, PetMinDatabase.MIGRATION_6_7, PetMinDatabase.MIGRATION_7_8)
+                .addMigrations(PetMinDatabase.MIGRATION_1_2, PetMinDatabase.MIGRATION_2_3, PetMinDatabase.MIGRATION_3_4, PetMinDatabase.MIGRATION_4_5, PetMinDatabase.MIGRATION_5_6, PetMinDatabase.MIGRATION_6_7, PetMinDatabase.MIGRATION_7_8, PetMinDatabase.MIGRATION_8_9)
                 .build()
             assertEquals(config, database.dispenserConfigDao().observeConfig().first())
         } finally {

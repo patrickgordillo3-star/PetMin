@@ -6,22 +6,25 @@ import java.security.MessageDigest
 import java.util.TimeZone
 
 data class AutomaticFeedingRule(
-    val id: Long, val minute: Int, val days: Int, val firstDay: Long, val lastDay: Long, val durationMs: Int
+    val id: Long, val minute: Int, val days: Int, val firstDay: Long, val lastDay: Long, val durationMs: Int,
+    val leadMinutes: Int = 30
 )
 
 data class AutomaticFeedingPlan(val offsetSeconds: Int, val rules: List<AutomaticFeedingRule>) {
     val version: String get() = MessageDigest.getInstance("SHA-256").digest(
-        ("$offsetSeconds|" + rules.joinToString(";") { "${it.id},${it.minute},${it.days},${it.firstDay},${it.lastDay},${it.durationMs}" })
+        ("$offsetSeconds|" + rules.joinToString(";") { "${it.id},${it.minute},${it.days},${it.firstDay},${it.lastDay},${it.durationMs},${it.leadMinutes}" })
             .toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it.toInt() and 255) }
 
     companion object {
         fun from(schedules: List<FeedingScheduleEntity>, maxOpenMs: Int, zone: TimeZone = TimeZone.getDefault()): AutomaticFeedingPlan {
-            require(!zone.useDaylightTime()) { "La programación autónoma requiere una zona sin cambios de horario estacional, como Lima." }
             val active = schedules.filter { it.isActive }.sortedBy { it.id }
+            if (active.isEmpty()) return AutomaticFeedingPlan(0, emptyList())
+            require(!zone.useDaylightTime()) { "La programación autónoma requiere una zona sin cambios de horario estacional, como Lima." }
             require(active.size <= 16) { "El ESP32 admite hasta 16 comidas activas. No se envió un plan parcial." }
             val rules = active.map { schedule ->
                 require(schedule.id > 0 && schedule.timeMinutes in 0..1439 && schedule.daysOfWeekMask in 1..127) { "Hay una rutina inválida; revisa sus días y hora." }
                 val level = schedule.portionLevel
+                require(schedule.notificationLeadMinutes in 0..1440) { "Revisa la anticipación del reto." }
                 require(level != null && VisualPortion.isValid(level) && schedule.amountGrams == null) { "Elige una porción visual en cada comida activa antes de programar el ESP32." }
                 val first = schedule.startDateEpochDay ?: 0L
                 val last = if (schedule.isOneTime) {
@@ -31,7 +34,7 @@ data class AutomaticFeedingPlan(val offsetSeconds: Int, val rules: List<Automati
                 require(first in 0..100_000 && last in first..100_000) { "Revisa las fechas de las comidas." }
                 AutomaticFeedingRule(schedule.id, schedule.timeMinutes,
                     if (schedule.isOneTime) 1 shl ((first + 3) % 7).toInt() else schedule.daysOfWeekMask, first, last,
-                    VisualPortion.durationMillis(level, maxOpenMs))
+                    VisualPortion.durationMillis(level, maxOpenMs), schedule.notificationLeadMinutes)
             }
             for (i in rules.indices) for (j in 0 until i) {
                 val a = rules[i]; val b = rules[j]

@@ -1,6 +1,10 @@
 package com.tecsup.petmin.data.ollama
 
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.Dispatchers
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import okhttp3.OkHttpClient
@@ -88,6 +92,23 @@ class OllamaChatApiTest {
             """{"message":{"role":"assistant","content":"   "}}""",
             "respuesta vacía"
         )
+    }
+
+    @Test fun cancellingARequestStopsWaitingForTheServer() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            server.enqueue(MockResponse.Builder().headersDelay(2, TimeUnit.SECONDS)
+                .body("{\"message\":{\"role\":\"assistant\",\"content\":\"ok\"}}").build())
+            val api = OkHttpOllamaChatApi(server.url("/").toString())
+            val pending = async(Dispatchers.Default) { api.chat(listOf(OllamaChatMessage("user", "Pregunta"))) }
+            assertTrue(server.takeRequest(2, TimeUnit.SECONDS) != null)
+            withTimeout(1000) { pending.cancelAndJoin() }
+            assertTrue(pending.isCancelled)
+        }
+    }
+
+    @Test fun oversizedResponseIsReportedWithoutConsumingUnboundedMemory() = runBlocking {
+        assertInvalidResponse("x".repeat(600_000), "demasiado grande")
     }
 
     private suspend fun assertInvalidResponse(body: String, expectedMessage: String) {

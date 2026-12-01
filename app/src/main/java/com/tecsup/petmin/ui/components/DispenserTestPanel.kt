@@ -24,8 +24,6 @@ fun DispenserTestPanel(monitor: MqttViewModel, mealBusy: Boolean, onConfirmOpen:
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Ajustar la porción a ojo", style = MaterialTheme.typography.titleMedium)
             VisualPortionSelector(portionLevel, { portionLevel = it }, enabled = !controls.busy && !mealBusy)
-            Text("Observa la salida para ajustar las porciones de tus rutinas. Esta prueba puede liberar alimento y no se registra como una comida medida.",
-                style = MaterialTheme.typography.bodyMedium)
             Button(onClick = { confirmOpen = true }, enabled = enabled,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).testTag("testDispenserOpen")) {
                 Text(if (controls.testInProgress) "Prueba en curso…" else "Abrir dispensador (prueba)")

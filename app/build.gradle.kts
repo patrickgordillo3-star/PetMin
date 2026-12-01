@@ -11,6 +11,10 @@ val petMinLocalProperties = Properties().apply {
     if (propertiesFile.isFile) propertiesFile.inputStream().use { load(it) }
 }
 
+// Keep local builds reviewable before the real Firebase project is supplied.
+// Authentication shows a configuration error rather than simulating accounts.
+if (file("google-services.json").isFile) apply(plugin = "com.google.gms.google-services")
+
 fun buildConfigString(value: String): String =
     "\"${value.replace("\\", "\\\\").replace("\"", "\\\"")}\""
 
@@ -59,6 +63,9 @@ android {
 }
 
 dependencies {
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.auth)
+    implementation(libs.androidx.glance.appwidget)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)
