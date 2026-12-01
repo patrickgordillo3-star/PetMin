@@ -279,7 +279,8 @@ private fun PetMinApp(
     val dispenserConnectionRepository = remember { Esp32ConnectionRepository(UnavailableEsp32Transport()) }
     val mealServoRepository = remember(mqttMonitor) {
         val db = PetMinDatabase.getInstance(context)
-        com.tecsup.petmin.data.MealServoRepository(db.mealServoDao(), db.feedingOccurrenceDao(), db.feedingScheduleDao(), mqttMonitor.repository)
+        com.tecsup.petmin.data.MealServoRepository(db.mealServoDao(), db.feedingOccurrenceDao(), db.feedingScheduleDao(), mqttMonitor.repository,
+            freeQuizClaims = com.tecsup.petmin.data.AndroidFreeQuizOpeningClaims(context))
     }
     val factory = remember(repository, feedingMissionRepository, reminderScheduler, learnRepository, dispenserConfigRepository, dispenserConnectionRepository) {
         PetMinViewModelFactory(repository, feedingMissionRepository, reminderScheduler, learnRepository, dispenserConfigRepository, dispenserConnectionRepository, mealServoRepository)
@@ -580,7 +581,9 @@ private fun ScreenContent(
                     onQuizRetry = learnViewModel::retryQuizAnswer,
                     onQuizRestart = learnViewModel::retryQuizPreparation,
                     onQuizRetrySave = { if (!mqttMonitor.controls.value.testInProgress) learnViewModel.retryMissionSave() },
-                    onCheckMealOpening = { if (!mqttMonitor.controls.value.testInProgress) learnViewModel.checkCompletedMealOpening() }
+                    onCheckMealOpening = { if (!mqttMonitor.controls.value.testInProgress) learnViewModel.checkCompletedMealOpening() },
+                    onFreeQuizPortionChange = learnViewModel::selectFreeQuizPortion,
+                    onCheckFreeOpening = { if (!mqttMonitor.controls.value.testInProgress) learnViewModel.checkFreeQuizOpening() }
                 )
             }
             PetTab.Profile -> ProfileScreen(
@@ -1574,7 +1577,9 @@ private fun LearningGameScreen(
     onQuizRetry: () -> Unit,
     onQuizRestart: () -> Unit,
     onQuizRetrySave: () -> Unit,
-    onCheckMealOpening: () -> Unit
+    onCheckMealOpening: () -> Unit,
+    onFreeQuizPortionChange: (Int) -> Unit,
+    onCheckFreeOpening: () -> Unit
 ) {
     com.tecsup.petmin.ui.components.GameAnswerSounds(state)
     com.tecsup.petmin.ui.components.LearnStoreSettings()
@@ -1622,6 +1627,14 @@ private fun LearningGameScreen(
             val quizPassed = quizQuestionIndex == questions.lastIndex && state.quizAnswered && state.quizCorrect == true
             val quizFinished = quizPassed && (state.mission == null || state.mission.missionStatus == "COMPLETED")
             state.quizNotice?.let { FeedbackText(it) }
+            if (state.mission == null && (!quizFinished || state.canCheckFreeOpening)) {
+                QuizCard(color = PetSky) {
+                    Text("Completa las cinco respuestas correctas para abrir la porción elegida. Esta apertura es adicional a las comidas programadas.",
+                        style = MaterialTheme.typography.bodyMedium, color = PetText)
+                    VisualPortionSelector(state.freeQuizPortionLevel, onFreeQuizPortionChange,
+                        enabled = !state.servoInProgress && !testInProgress, title = "Porción del reto libre")
+                }
+            }
             QuizProgressCard(quizQuestionIndex + 1, questions.size, state.quizCorrect)
 
             if (quizPassed) {
@@ -1640,7 +1653,14 @@ private fun LearningGameScreen(
                             OutlinedButton(onClick = onCheckMealOpening,
                                 enabled = !state.servoInProgress && !state.missionSaving && !testInProgress,
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("checkMealOpening")) {
-                                Text("Comprobar apertura")
+                                Text("Reconectar y solicitar apertura")
+                            }
+                        }
+                        if (state.mission == null && state.canCheckFreeOpening) {
+                            OutlinedButton(onClick = onCheckFreeOpening,
+                                enabled = state.freeQuizPortionLevel != null && !state.servoInProgress && !testInProgress,
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("checkFreeQuizOpening")) {
+                                Text("Solicitar apertura del reto libre")
                             }
                         }
                         Button(onClick = onBack, enabled = !state.servoInProgress && !state.missionSaving, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(50)) { Text("Volver a aprender") }

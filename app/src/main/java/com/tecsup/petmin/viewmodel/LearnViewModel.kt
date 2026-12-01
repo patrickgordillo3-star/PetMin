@@ -44,6 +44,8 @@ data class LearnUiState(
     val servoInProgress: Boolean = false,
     val servoNotice: String? = null,
     val canCheckMealOpening: Boolean = false,
+    val freeQuizPortionLevel: Int? = null,
+    val canCheckFreeOpening: Boolean = false,
     val missionSaveError: String? = null,
     val quizNotice: String? = null,
     val progressLoading: Boolean = false,
@@ -77,6 +79,7 @@ class LearnViewModel(
     private val _uiState = MutableStateFlow(LearnUiState(quizQuestions = initialQuestions, progressLoading = missionRepository != null))
     private var quizJob: Job? = null
     private var quizAdvanceJob: Job? = null
+    private var freeQuizId = java.util.UUID.randomUUID().toString()
     val uiState: StateFlow<LearnUiState> = _uiState.asStateFlow()
     val currentQuizQuestion: CareQuizQuestion
         get() {
@@ -108,7 +111,7 @@ class LearnViewModel(
         quizAdvanceJob?.cancel()
         quizJob?.cancel()
         val occurrenceId = FeedingOccurrenceEntity.idFor(scheduleId, scheduledAtEpochMillis)
-        _uiState.value = _uiState.value.copy(missionSaving = true, isGeneratingQuiz = true, quizGenerationError = null, servoNotice = null, canCheckMealOpening = false)
+        _uiState.value = _uiState.value.copy(missionSaving = true, isGeneratingQuiz = true, quizGenerationError = null, servoNotice = null, canCheckMealOpening = false, canCheckFreeOpening = false)
         quizJob = viewModelScope.launch {
             var missionCreated = false
             var createdMission: FeedingOccurrenceEntity? = null
@@ -189,7 +192,38 @@ class LearnViewModel(
         if (correct && state.mission != null) {
             persistMissionAnswer(state.mission.occurrenceId, state.quizScore + 1, state.quizQuestionIndex == state.quizQuestions.lastIndex)
         } else if (correct) {
-            scheduleNextQuizQuestion()
+            if (state.quizQuestionIndex == state.quizQuestions.lastIndex && state.quizScore + 1 == state.quizQuestions.size) {
+                _uiState.value = _uiState.value.copy(canCheckFreeOpening = true)
+                checkFreeQuizOpening()
+            } else scheduleNextQuizQuestion()
+        }
+    }
+
+    fun selectFreeQuizPortion(level: Int) {
+        val state = _uiState.value
+        if (state.mission != null || state.servoInProgress || state.isGeneratingQuiz ||
+            (state.quizAnswered && state.quizQuestionIndex == state.quizQuestions.lastIndex && !state.canCheckFreeOpening) ||
+            !com.tecsup.petmin.data.VisualPortion.isValid(level)) return
+        _uiState.value = state.copy(freeQuizPortionLevel = level)
+    }
+
+    fun checkFreeQuizOpening() {
+        val state = _uiState.value
+        val service = mealServoRepository ?: return
+        if (state.mission != null || !state.canCheckFreeOpening || state.servoInProgress || state.isGeneratingQuiz ||
+            state.quizQuestions.isEmpty() || state.quizScore != state.quizQuestions.size ||
+            state.quizQuestionIndex != state.quizQuestions.lastIndex || !state.quizAnswered || state.quizCorrect != true) return
+        _uiState.value = state.copy(servoInProgress = true, canCheckFreeOpening = false,
+            servoNotice = "Esperando al ESP32 para abrir la porción del reto libre…")
+        val id = freeQuizId
+        viewModelScope.launch {
+            try {
+                val result = service.openForCompletedFreeQuiz(id, state.freeQuizPortionLevel)
+                _uiState.value = _uiState.value.copy(servoNotice = result.message, canCheckFreeOpening = result.canRetry)
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) {
+                _uiState.value = _uiState.value.copy(servoNotice = "No se pudo confirmar la apertura del reto libre. No se repetirá la orden.")
+            } finally { _uiState.value = _uiState.value.copy(servoInProgress = false) }
         }
     }
 
@@ -237,7 +271,7 @@ class LearnViewModel(
 
     private suspend fun openCompletedMeal(id: String) {
         val service = mealServoRepository ?: return
-        _uiState.value = _uiState.value.copy(servoInProgress = true, canCheckMealOpening = false, servoNotice = "Comprobando la apertura de esta comida con el ESP32…")
+        _uiState.value = _uiState.value.copy(servoInProgress = true, canCheckMealOpening = false, servoNotice = "Esperando la conexión y confirmación del ESP32 para abrir esta comida…")
         try {
             val notice = service.openForCompletedMission(id)
             _uiState.value = _uiState.value.copy(servoNotice = notice)
@@ -309,6 +343,7 @@ class LearnViewModel(
         val current = _uiState.value
         if (current.isGeneratingQuiz || current.servoInProgress || current.missionSaving) return
         quizAdvanceJob?.cancel()
+        freeQuizId = java.util.UUID.randomUUID().toString()
         _uiState.value = current.copy(
             quizQuestions = emptyList(),
             quizPrepared = false,
@@ -321,6 +356,8 @@ class LearnViewModel(
             quizScore = 0,
             mission = null,
             canCheckMealOpening = false,
+            canCheckFreeOpening = false,
+            freeQuizPortionLevel = null,
             quizNotice = null,
             servoNotice = null,
             missionSaveError = null

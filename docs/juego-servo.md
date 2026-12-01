@@ -79,7 +79,7 @@ Probar con una comida propia futura: completar el reto antes, comprobar cierre y
 
 La app distingue ahora una porción ausente, la falta de apertura temporizada y la falta de soporte de reto en el firmware. Instalar el APK no cambia el programa de la placa. En Configuración se muestra si el ESP32 anunció la apertura por reto.
 
-Una misión completada cuyo intento siga en `PLANNED` muestra **Comprobar apertura**. Tras actualizar la placa y confirmar el plan, permite comprobar y enviar esa primera apertura sin repetir preguntas ni puntos. `SERVO_REQUESTED`, `SERVO_UNKNOWN` y los intentos ya resueltos no habilitan una segunda orden. Se mantienen las comprobaciones de fecha, rutina y plan; un reto antiguo no se convierte en una apertura manual.
+Una misión completada cuyo intento siga en `PLANNED` muestra **Reconectar y solicitar apertura**. Tras actualizar la placa y confirmar el plan, permite comprobar y enviar esa primera apertura sin repetir preguntas ni puntos. `SERVO_REQUESTED`, `SERVO_UNKNOWN` y los intentos ya resueltos no habilitan una segunda orden. Se mantienen las comprobaciones de fecha, rutina y plan; un reto antiguo no se convierte en una apertura manual.
 
 Archivos de esta corrección: `data/MealServoRepository.kt`, `viewmodel/LearnViewModel.kt`, `MainActivity.kt`, `ui/components/MqttMonitorPanel.kt`, `data/MealServoRepositoryTest.kt` y el diagnóstico instrumentado optativo `data/esp32/DispenserReadinessTest.kt`. El diagnóstico consulta datos y telemetría, sin borrar la base ni publicar órdenes. Solo se ejecuta con el argumento `petmin.readiness=true`. La herramienta `tools/firmware/Read-Esp32State.ps1 -Port COM4` lee estados y errores públicos por serie con salida acotada.
 
@@ -93,3 +93,35 @@ La placa ESP32-D0WD-V3 se actualizó por COM4 y esptool verificó los hashes esc
 La lectura serie posterior confirmó `MQTT conectado correctamente`, `servoEnabled=true`, `supportsTimedOpen=true`, `supportsScheduledFeeding=true`, `supportsChallengeFeeding=true` y `maxOpenMs=3000`. El APK corregido se instaló con actualización conservando datos y se abrió correctamente en el teléfono. No se publicó ninguna apertura manual ni se afirmó entrega de alimento. El movimiento y la cantidad real se verifican con una comida vigente, sin recuperar comidas antiguas por la fuerza.
 
 El firmware final compiló con 28 comprobaciones C++: 1 045 477 bytes de programa (79%) y 51 276 bytes globales (15%). Las pruebas instrumentadas ejecutadas aquí fueron únicamente el diagnóstico optativo de lectura; no se ejecutó la suite completa que modifica la base de pruebas sobre los datos del teléfono.
+
+## Recuperación de conexión al terminar un reto (2026-12-01)
+
+La apertura por reto intentaba usar el estado MQTT inmediatamente. Si todavía no había conexión o no había llegado la siguiente telemetría no retenida (el firmware publica cada 30 segundos), devolvía un aviso genérico de indisponibilidad. El botón de comprobación tampoco restablecía una sesión cuyo intento inicial había fallado.
+
+Ahora se intenta restaurar la credencial cifrada cuando no hay sesión y se espera hasta 35 segundos por disponibilidad y telemetría recientes. Las restauraciones simultáneas se serializan con un mutex para no crear dos clientes. La fecha y la rutina se vuelven a validar después de esperar, antes de reservar la orden; se conservan el plan confirmado, la validación de sesión y la reserva persistente contra duplicados. Un resultado físico desconocido no se reenvía.
+
+El aviso distingue servidor desconectado, suscripciones sin confirmar, placa sin conexión, telemetría ausente y servo deshabilitado. El botón **Reconectar y solicitar apertura** expresa que puede enviar la primera orden de una comida vigente que todavía no tenga intento registrado.
+
+El diagnóstico optativo de lectura en el teléfono recibió telemetría real unos 12 segundos después de iniciar la conexión: disponibilidad `online`, servo habilitado, soporte de porciones temporizadas, horarios y reto, límite de 3000 ms y una versión de plan anunciada. Esto no prueba por sí solo que el plan coincida con las rutinas del teléfono ni que haya movimiento o alimento entregado. No se publicaron órdenes físicas durante ese diagnóstico.
+
+Verificación posterior: 187 pruebas unitarias sin fallos y APK debug instalado mediante `adb install -r`, conservando los datos. El diagnóstico ampliado compiló y se ejecutó correctamente; al repetirlo con la app actualizada, confirmó `broker=true`, `subscriptions=true` y `availability=offline`, sin telemetría reciente. En ese momento el bloqueo restante era la desconexión anunciada de la placa, no una contraseña rechazada de Android. Queda recuperar su alimentación/Wi-Fi/MQTT y comprobar la apertura con una comida vigente. El diagnóstico no publica órdenes ni modifica el plan.
+
+La ejecución final de `testDebugUnitTest assembleDebug lintDebug --offline` terminó correctamente: 187 pruebas, cero fallos; lint con cero errores y 32 advertencias. `assembleDebugAndroidTest --offline` y `git diff --check` también pasaron. Se dejó abierta la app actualizada.
+
+Archivos de este ajuste: `MainActivity.kt`, `data/MealServoRepository.kt`, `data/esp32/PetMinMqttMonitor.kt`, `data/esp32/MqttDiagnostics.kt`, `viewmodel/LearnViewModel.kt`, las pruebas `MealServoRepositoryTest.kt`, `MqttDiagnosticsTest.kt` y `DispenserReadinessTest.kt`, y este documento. No se modificó el firmware ni la base de datos del usuario.
+
+## Apertura al completar el reto libre
+
+Por solicitud del usuario, completar las cinco respuestas correctas de un reto libre también solicita una apertura. La pantalla permite elegir previamente una porción visual, sin inventar gramos ni una cantidad predeterminada. Esta apertura es adicional a las comidas programadas y así se indica antes de responder. No modifica ni cancela su respaldo por horario.
+
+Si se termina sin porción, se conserva el resultado del cuestionario y se pide elegirla y pulsar **Solicitar apertura del reto libre**. Si la placa no está disponible, el mismo botón permite recuperar un intento que todavía no fue enviado, sin repetir las preguntas. Un cuestionario incompleto o con la pregunta actual incorrecta no habilita ninguna orden.
+
+Cada nuevo reto libre tiene un UUID propio. Antes de publicar se crea una reserva atómica en el almacenamiento privado de la cuenta, excluido de copias de seguridad (`noBackupFilesDir`). Dos repositorios no pueden reservar el mismo reto. Si la reserva falla, no se publica; después de reservar no se reenvía el intento, incluso ante rechazo, excepción, cancelación o ausencia de ACK. No se afirma que se entregó alimento.
+
+Se reutiliza el comando temporizado `open` que el firmware ya admite, con la porción elegida, sesión MQTT vigente y cierre automático local. Se espera su ACK correlacionado durante 10 segundos. La lógica del juego y el repositorio deciden la apertura; el servicio educativo no recibe acceso al dispensador. No se necesita cambiar el firmware para este flujo.
+
+Archivos: `data/FreeQuizOpeningClaims.kt`, `data/esp32/MqttReadiness.kt`, `data/MealServoRepository.kt`, `viewmodel/LearnViewModel.kt`, `MainActivity.kt`, `data/MealServoRepositoryTest.kt` y este documento. La espera por conexión y telemetría se comparte con la apertura por comida.
+
+También se ajustó `data/esp32/MqttDiagnostics.kt` para no afirmar que un reto libre se guardó como misión de comida, y se añadió `androidTest/data/FreeQuizOpeningClaimsTest.kt`, que usa exclusivamente los archivos de la aplicación de pruebas para comprobar reservas simultáneas y nuevas instancias.
+
+Validación: `testDebugUnitTest assembleDebug assembleDebugAndroidTest lintDebug --offline` finalizó correctamente, con 194 pruebas unitarias sin fallos. El APK para instalar posteriormente está en `build/apk/PetMin-reto-libre-debug.apk`, copiado de la salida debug y verificado mediante SHA-256. El usuario indicó que lo instalará después; no se instaló esta versión ni se ejecutaron la nueva prueba instrumentada o aperturas reales. Queda verificar el registro en Android y el movimiento con el ESP32 conectado.

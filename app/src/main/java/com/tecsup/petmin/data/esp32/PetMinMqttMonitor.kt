@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.eclipse.paho.client.mqttv3.*
 import org.eclipse.paho.client.mqttv3.persist.MemoryPersistence
 import org.json.JSONObject
@@ -70,6 +72,7 @@ interface MqttRepository {
 data class ServoAcknowledgement(val id: String, val action: String, val applied: Boolean)
 
 class PetMinMqttMonitor(private val credentials: MqttCredentialStore? = null) : MqttRepository {
+    private val connectionMutex = Mutex()
     private val monitoringScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var watchdog: Job? = null
     private val base = "petmin/v1/devices/esp32-001"
@@ -80,11 +83,16 @@ class PetMinMqttMonitor(private val credentials: MqttCredentialStore? = null) : 
     override val acknowledgement = _acknowledgement.asStateFlow()
 
     override suspend fun restore(): Unit = withContext(Dispatchers.IO) {
-        val password = credentials?.read() ?: return@withContext
-        connect(password)
+        connectionMutex.withLock {
+            if (client == null) credentials?.read()?.let { connectLocked(it) }
+        }
     }
 
     override suspend fun connect(password: String): Unit = withContext(Dispatchers.IO) {
+        connectionMutex.withLock { connectLocked(password) }
+    }
+
+    private fun connectLocked(password: String) {
         require(password.isNotBlank()) { "Introduce la contraseña MQTT de Android" }
         check(client == null) { "La sesión MQTT ya está iniciada" }
         val mqtt = MqttAsyncClient("ssl://petmin-iot.duckdns.org:8883",

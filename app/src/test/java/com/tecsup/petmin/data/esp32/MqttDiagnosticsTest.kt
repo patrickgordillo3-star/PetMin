@@ -10,6 +10,18 @@ import java.net.UnknownHostException
 import javax.net.ssl.SSLHandshakeException
 
 class MqttDiagnosticsTest {
+    @Test fun mealFailureDistinguishesBrokerDeviceTelemetryAndDisabledServo() {
+        val now = 100_000L
+        val ready = PetMinMqttState(sessionStarted = true, brokerConnected = true, subscriptionsReady = true,
+            availability = "online", deviceSession = "session", servoEnabled = true, lastReceivedAt = now)
+        assertTrue(MqttDiagnostics.mealUnavailable(PetMinMqttState(), now).contains("contraseña de Android"))
+        assertTrue(MqttDiagnostics.mealUnavailable(ready.copy(brokerConnected = false), now).contains("servidor MQTT"))
+        assertTrue(MqttDiagnostics.mealUnavailable(ready.copy(subscriptionsReady = false), now).contains("suscripciones"))
+        assertTrue(MqttDiagnostics.mealUnavailable(ready.copy(availability = "offline"), now).contains("su Wi-Fi"))
+        assertTrue(MqttDiagnostics.mealUnavailable(ready.copy(lastReceivedAt = now - 66_000), now).contains("telemetría reciente"))
+        assertTrue(MqttDiagnostics.mealUnavailable(ready.copy(servoEnabled = false), now).contains("servo está deshabilitado"))
+    }
+
     @Test fun authenticationAndAuthorizationAreIdentifiedWithoutSecrets() {
         for (code in listOf(4, 5)) {
             val error = MqttException(0, MqttSecurityException(code))

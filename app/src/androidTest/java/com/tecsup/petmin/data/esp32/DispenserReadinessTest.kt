@@ -24,7 +24,9 @@ class DispenserReadinessTest {
             monitor.restore()
             val device = withTimeoutOrNull(40_000) { monitor.state.first { it.lastReceivedAt != null } }
             if (device == null) {
-                Log.i("PetMinReadiness", "No fresh telemetry; savedSession=${monitor.state.value.sessionStarted}")
+                val state = monitor.state.value
+                Log.i("PetMinReadiness", "No fresh telemetry; savedSession=${state.sessionStarted}; broker=${state.brokerConnected}; subscriptions=${state.subscriptionsReady}; availability=${state.availability}")
+                Log.i("PetMinReadiness", MqttDiagnostics.mealUnavailable(state, System.currentTimeMillis()))
             } else {
                 Log.i("PetMinReadiness", "online=${device.availability}; enabled=${device.servoEnabled}; timed=${device.supportsTimedOpen}; maxOpenMs=${device.maxOpenMs}; scheduled=${device.supportsScheduledFeeding}; challenge=${device.supportsChallengeFeeding}; planConfirmed=${device.scheduleVersion != null}")
             }

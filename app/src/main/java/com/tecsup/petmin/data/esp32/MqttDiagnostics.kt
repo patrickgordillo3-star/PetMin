@@ -8,6 +8,20 @@ import javax.net.ssl.SSLException
 
 /** Mensajes útiles sin exponer contraseñas ni detalles de excepciones externas. */
 object MqttDiagnostics {
+    fun mealUnavailable(state: PetMinMqttState, now: Long, completedMessage: String = "Misión guardada"): String {
+        val reason = when {
+            !state.sessionStarted && !state.brokerConnected -> "Conecta MQTT en Configuración con la contraseña de Android del servidor actual."
+            !state.brokerConnected -> "La app sigue sin conexión al servidor MQTT. Revisa Internet y la conexión en Configuración."
+            !state.subscriptionsReady -> "El servidor no confirmó las suscripciones MQTT. Un adulto debe revisar los permisos del usuario de Android."
+            state.availability != "online" -> "La placa no confirmó que esté conectada. Revisa su alimentación, su Wi-Fi y su acceso MQTT al servidor actual."
+            state.lastReceivedAt?.let { now - it in 0..65_000 } != true || state.deviceSession.isNullOrBlank() ->
+                "No llegó telemetría reciente de la placa. Espera su conexión y vuelve a intentarlo."
+            !state.servoEnabled -> "La placa informa que el servo está deshabilitado. Un adulto debe revisar su configuración."
+            else -> "No se pudo confirmar que la placa esté lista. Revisa su estado en Configuración."
+        }
+        return "$completedMessage, pero el ESP32 no está disponible. No se envió la apertura. $reason"
+    }
+
     fun connectionError(error: Throwable): String {
         val causes = generateSequence(error) { it.cause }.take(10).toList()
         val codes = causes.filterIsInstance<MqttException>().map { it.reasonCode }

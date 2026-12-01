@@ -122,7 +122,7 @@ class MealServoRepositoryTest {
         } finally { store.clear() }
     }
 
-    @Test fun freeQuizAndWrongAnswerNeverOpen() = runTest {
+    @Test fun freeQuizWithoutPortionAndWrongAnswerNeverOpen() = runTest {
         val f = Fixture()
         val vm = f.viewModel()
         val store = ViewModelStore().apply { put("learn", vm) }
@@ -139,6 +139,97 @@ class MealServoRepositoryTest {
             assertEquals(5, vm.uiState.value.quizScore)
             assertEquals(0, f.mqtt.calls)
         } finally { store.clear() }
+    }
+
+    @Test fun freeQuizOpensChosenPortionOnlyAfterAllFiveCorrectAnswersAndOnlyOnce() = runTest {
+        val f = Fixture()
+        val vm = f.viewModel()
+        vm.startRandomQuiz()
+        vm.selectFreeQuizPortion(40)
+        careQuizQuestions.forEachIndexed { index, question ->
+            assertEquals(0, f.mqtt.calls)
+            vm.selectQuizAnswer(question.correctAnswer)
+            if (index < careQuizQuestions.lastIndex) advanceTimeBy(2_001)
+        }
+        assertEquals(1, f.mqtt.calls)
+        assertEquals(40, f.mqtt.lastPortion)
+        assertNull(f.rows.row) // No fabricated scheduled meal or feeding points.
+        assertTrue(vm.uiState.value.servoNotice!!.contains("confirmó"))
+        assertFalse(vm.uiState.value.canCheckFreeOpening)
+        vm.checkFreeQuizOpening()
+        vm.submitQuizAnswer()
+        assertEquals(1, f.mqtt.calls)
+    }
+
+    @Test fun completedFreeQuizWithoutPortionCanChooseItAndRequestFirstOpening() = runTest {
+        val f = Fixture()
+        val vm = f.viewModel()
+        vm.startRandomQuiz()
+        careQuizQuestions.forEach { vm.selectQuizAnswer(it.correctAnswer); vm.nextQuizQuestion() }
+        assertEquals(0, f.mqtt.calls)
+        assertTrue(vm.uiState.value.canCheckFreeOpening)
+        vm.selectFreeQuizPortion(25)
+        assertEquals(0, f.mqtt.calls)
+        vm.checkFreeQuizOpening()
+        assertEquals(1, f.mqtt.calls)
+        assertEquals(25, f.mqtt.lastPortion)
+    }
+
+    @Test fun wrongAndIncompleteFreeQuizCannotOpenEvenWithChosenPortion() = runTest {
+        val f = Fixture()
+        val vm = f.viewModel()
+        vm.selectFreeQuizPortion(50)
+        vm.selectQuizAnswer(0)
+        vm.checkFreeQuizOpening()
+        assertEquals(0, f.mqtt.calls)
+        assertTrue(f.claimedFreeQuizzes.isEmpty())
+    }
+
+    @Test fun offlineFreeQuizCanRecoverWithoutRepeatingAnswers() = runTest {
+        val f = Fixture()
+        val ready = f.mqtt.state.value
+        f.mqtt.state.value = PetMinMqttState()
+        val vm = f.viewModel()
+        vm.selectFreeQuizPortion(50)
+        careQuizQuestions.forEach { vm.selectQuizAnswer(it.correctAnswer); vm.nextQuizQuestion() }
+        assertEquals(0, f.mqtt.calls)
+        assertTrue(vm.uiState.value.canCheckFreeOpening)
+        assertTrue(f.claimedFreeQuizzes.isEmpty())
+        f.mqtt.state.value = ready
+        vm.checkFreeQuizOpening()
+        assertEquals(1, f.mqtt.calls)
+        assertEquals(5, vm.uiState.value.quizScore)
+    }
+
+    @Test fun unknownFreeOpeningCannotBeRepeatedByAnotherRepository() = runTest {
+        val f = Fixture().apply { mqtt.reply = null }
+        val id = java.util.UUID.randomUUID().toString()
+        val first = async { f.service.openForCompletedFreeQuiz(id, 50) }
+        runCurrent()
+        advanceTimeBy(10_001)
+        assertFalse(first.await().canRetry)
+        assertFalse(f.repository().openForCompletedFreeQuiz(id, 50).canRetry)
+        assertEquals(1, f.mqtt.calls)
+    }
+
+    @Test fun freeOpeningFailsClosedIfReservationCannotBeSaved() = runTest {
+        val f = Fixture().apply { failFreeClaim = true }
+        val result = f.service.openForCompletedFreeQuiz(java.util.UUID.randomUUID().toString(), 50)
+        assertTrue(result.canRetry)
+        assertEquals(0, f.mqtt.calls)
+    }
+
+    @Test fun newFreeQuizRequiresNewPortionAndDoesNotReusePreviousOpening() = runTest {
+        val f = Fixture()
+        val vm = f.viewModel()
+        repeat(2) {
+            vm.startRandomQuiz()
+            assertNull(vm.uiState.value.freeQuizPortionLevel)
+            vm.selectFreeQuizPortion(25)
+            careQuizQuestions.forEach { vm.selectQuizAnswer(it.correctAnswer); vm.nextQuizQuestion() }
+        }
+        assertEquals(2, f.mqtt.calls)
+        assertEquals(2, f.claimedFreeQuizzes.size)
     }
 
     @Test fun persistedClaimPreventsDuplicateEvenWithAnotherRepository() = runTest {
@@ -158,11 +249,61 @@ class MealServoRepositoryTest {
         assertEquals("SERVO_UNKNOWN", f.rows.row!!.feedingStatus)
         f.service.openForCompletedMission(f.id)
         assertEquals(1, f.mqtt.calls)
+        f.mqtt.state.value = PetMinMqttState()
+        assertTrue(f.service.openForCompletedMission(f.id).contains("No se repetirá"))
+        assertEquals(0, f.mqtt.restoreCalls)
     }
 
     @Test fun offlineDoesNotSendOrClaim() = runTest {
         val f = Fixture().apply { completed(); mqtt.state.value = PetMinMqttState() }
         assertTrue(f.service.openForCompletedMission(f.id).contains("no está disponible"))
+        assertEquals(0, f.mqtt.calls)
+        assertEquals("PLANNED", f.rows.row!!.feedingStatus)
+    }
+
+    @Test fun completedMissionRestoresSavedConnectionAndWaitsForLiveTelemetry() = runTest {
+        val f = Fixture().apply { completed() }
+        val ready = f.mqtt.state.value
+        f.mqtt.state.value = PetMinMqttState()
+        f.mqtt.onRestore = { f.mqtt.state.value = PetMinMqttState(sessionStarted = true) }
+        val result = async { f.service.openForCompletedMission(f.id) }
+        runCurrent()
+        assertEquals(1, f.mqtt.restoreCalls)
+        assertEquals(0, f.mqtt.calls)
+        assertEquals("PLANNED", f.rows.row!!.feedingStatus)
+        advanceTimeBy(12_000)
+        f.mqtt.state.value = ready
+        assertTrue(result.await().contains("confirmó"))
+        assertEquals(1, f.mqtt.calls)
+    }
+
+    @Test fun connectionWaitTimeoutDoesNotReserveOrSendAnOpening() = runTest {
+        val f = Fixture().apply { completed(); mqtt.state.value = PetMinMqttState(sessionStarted = true) }
+        val result = async { f.service.openForCompletedMission(f.id) }
+        advanceTimeBy(35_001)
+        assertTrue(result.await().contains("servidor MQTT"))
+        assertEquals(0, f.mqtt.calls)
+        assertEquals("PLANNED", f.rows.row!!.feedingStatus)
+    }
+
+    @Test fun cancellingConnectionWaitDoesNotReserveTheMeal() = runTest {
+        val f = Fixture().apply { completed(); mqtt.state.value = PetMinMqttState(sessionStarted = true) }
+        val job = launch { f.service.openForCompletedMission(f.id) }
+        runCurrent()
+        job.cancelAndJoin()
+        assertEquals(0, f.mqtt.calls)
+        assertEquals("PLANNED", f.rows.row!!.feedingStatus)
+    }
+
+    @Test fun mealThatExpiresDuringReconnectionIsNeverSent() = runTest {
+        val f = Fixture().apply { completed() }
+        val ready = f.mqtt.state.value
+        f.mqtt.state.value = PetMinMqttState(sessionStarted = true)
+        val result = async { f.service.openForCompletedMission(f.id) }
+        runCurrent()
+        f.clock += 31_000
+        f.mqtt.state.value = ready.copy(lastReceivedAt = f.clock)
+        assertTrue(result.await().contains("dejó de estar vigente"))
         assertEquals(0, f.mqtt.calls)
         assertEquals("PLANNED", f.rows.row!!.feedingStatus)
     }
@@ -341,7 +482,11 @@ class MealServoRepositoryTest {
         }
         fun confirmPlan() { mqtt.state.value = mqtt.state.value.copy(scheduleVersion = AutomaticFeedingPlan.from(listOf(schedule), 3000).version) }
         init { confirmPlan() }
-        fun repository() = MealServoRepository(rows, rows, scheduleDao, mqtt, zoneProvider = { java.util.TimeZone.getDefault() }) { clock }
+        val claimedFreeQuizzes = mutableSetOf<String>()
+        var failFreeClaim = false
+        fun repository() = MealServoRepository(rows, rows, scheduleDao, mqtt,
+            freeQuizClaims = FreeQuizOpeningClaims { if (failFreeClaim) error("storage unavailable"); claimedFreeQuizzes.add(it) },
+            zoneProvider = { java.util.TimeZone.getDefault() }) { clock }
         val service = repository()
         fun completed() { rows.row = FeedingOccurrenceEntity(id, 1, mealTime, schedule.amountGrams, portionLevel = schedule.portionLevel, missionStatus = "COMPLETED", correctAnswers = 5) }
         var generatedQuestions = careQuizQuestions.map { OllamaQuizQuestion(it.topic, it.prompt, it.options, it.correctAnswer, it.explanation) }
@@ -359,6 +504,9 @@ class MealServoRepositoryTest {
         var reply: Boolean? = true
         var fail = false
         var calls = 0
+        var restoreCalls = 0
+        var onRestore: () -> Unit = {}
+        override suspend fun restore() { restoreCalls++; onRestore() }
         var lastPortion: Int? = null
         var lastOccurrence: Long? = null
         override suspend fun completeMeal(id: String, scheduleId: Long, scheduledAt: Long, version: String) {
