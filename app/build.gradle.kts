@@ -32,15 +32,30 @@ android {
         versionCode = 2
         versionName = "1.1.0"
 
+        buildConfigField("String", "OLLAMA_BASE_URL",
+            buildConfigString(petMinLocalProperties.getProperty("petmin.ollama.baseUrl", "http://10.0.2.2:11434")))
+        buildConfigField("String", "OLLAMA_MODEL",
+            buildConfigString(petMinLocalProperties.getProperty("petmin.ollama.model", "petmin-educador:latest")))
+
         buildConfigField(
             "String",
-            "OLLAMA_BASE_URL",
-            buildConfigString(petMinLocalProperties.getProperty("petmin.ollama.baseUrl", "http://10.0.2.2:11434"))
+            "GROQ_API_KEY",
+            buildConfigString(petMinLocalProperties.getProperty("GROQ_API_KEY", "").trim())
         )
         buildConfigField(
             "String",
-            "OLLAMA_MODEL",
-            buildConfigString(petMinLocalProperties.getProperty("petmin.ollama.model", "petmin-educador:latest"))
+            "GROQ_MODEL",
+            buildConfigString(petMinLocalProperties.getProperty("GROQ_MODEL", "llama-3.3-70b-versatile").trim())
+        )
+        buildConfigField(
+            "String",
+            "GEMINI_API_KEY",
+            buildConfigString(petMinLocalProperties.getProperty("GEMINI_API_KEY", ""))
+        )
+        buildConfigField(
+            "String",
+            "GEMINI_MODEL",
+            buildConfigString(petMinLocalProperties.getProperty("GEMINI_MODEL", "gemini-2.5-flash"))
         )
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -92,4 +107,5 @@ dependencies {
     androidTestImplementation(libs.okhttp.mockwebserver)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
 }

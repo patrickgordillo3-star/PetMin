@@ -1,8 +1,8 @@
 package com.tecsup.petmin.data
 
-import com.tecsup.petmin.data.esp32.MqttRepository
 import com.tecsup.petmin.data.esp32.AutomaticFeedingPlan
 import com.tecsup.petmin.data.esp32.MqttDiagnostics
+import com.tecsup.petmin.data.esp32.MqttRepository
 import com.tecsup.petmin.data.esp32.awaitControlReadiness
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
@@ -17,16 +17,18 @@ class MealServoRepository(
     private val mqtt: MqttRepository,
     private val freeQuizClaims: FreeQuizOpeningClaims? = null,
     private val zoneProvider: () -> java.util.TimeZone = { java.util.TimeZone.getDefault() },
-    private val now: () -> Long = System::currentTimeMillis
+    private val now: () -> Long = System::currentTimeMillis,
+    private val onServoOutcome: (suspend (applied: Boolean, mealName: String, detail: String) -> Unit)? = null
 ) {
     suspend fun openForCompletedMission(id: String): String {
         val mission = occurrences.get(id) ?: return "No se encontró la misión guardada. No se envió ninguna orden."
-        if (!MealMissionPolicy.isEligible(mission, schedules.observeSchedules().first(), now()))
+        val allSchedules = schedules.observeSchedules().first()
+        if (!MealMissionPolicy.isEligible(mission, allSchedules, now()))
             return "Esta comida ya no está vigente, cambió o está pausada. No se envió ninguna orden."
         if (mission.feedingStatus != "PLANNED")
             return "Esta comida ya tiene un intento de apertura registrado. No se repetirá la orden."
-        // Restoring a saved session and receiving the first live heartbeat are asynchronous.
-        // Waiting here never publishes a physical command or trusts retained telemetry.
+        val mealName = allSchedules.firstOrNull { it.id == mission.scheduleId }?.name ?: "Comida programada"
+
         run {
             try { mqtt.awaitControlReadiness(now) }
             catch (e: CancellationException) { throw e }
@@ -53,7 +55,6 @@ class MealServoRepository(
         val commandId = UUID.nameUUIDFromBytes("petmin-meal:$id".toByteArray(Charsets.UTF_8)).toString()
         var status = "SERVO_UNKNOWN"
         val message = try {
-            // Volver a comprobar la rutina tras reservar, sin reintentar operaciones físicas.
             if (!MealMissionPolicy.isEligible(mission, schedules.observeSchedules().first(), now())) {
                 status = "SERVO_NOT_SENT"
                 "La rutina cambió. No se envió la apertura."
@@ -63,21 +64,26 @@ class MealServoRepository(
                     mqtt.acknowledgement.first { it?.id == commandId && it.action == "completeMeal" }
                 }
                 when {
-                    ack == null -> "Sin confirmación del ESP32. Resultado desconocido; no se repetirá la orden."
+                    ack == null -> {
+                        runCatching { onServoOutcome?.invoke(false, mealName, "sin respuesta del ESP32") }
+                        "Sin confirmación del ESP32. Resultado desconocido; no se repetirá la orden."
+                    }
                     ack.applied -> {
                         status = "SERVO_APPLIED"
+                        runCatching { onServoOutcome?.invoke(true, mealName, "confirmado") }
                         "El ESP32 confirmó la apertura de esta comida por reto o por horario. No la repetirá a la hora programada. No se midió alimento entregado."
                     }
                     else -> {
                         status = "SERVO_REJECTED"
+                        runCatching { onServoOutcome?.invoke(false, mealName, "orden rechazada por el dispensador") }
                         MqttDiagnostics.mealRejection(ack.reason)
                     }
                 }
             }
         } catch (e: CancellationException) {
-            // SERVO_REQUESTED queda reservado incluso si el proceso/coroutine se interrumpe.
             throw e
         } catch (_: Exception) {
+            runCatching { onServoOutcome?.invoke(false, mealName, "error de comunicación") }
             "No se pudo confirmar la apertura. Resultado desconocido; no se repetirá la orden."
         }
         commands.finish(id, status, now())
@@ -108,12 +114,24 @@ class MealServoRepository(
                 mqtt.acknowledgement.first { it?.id == commandId && it.action == "open" }
             }
             when {
-                ack == null -> "Sin confirmación del ESP32. Resultado desconocido; no se repetirá la orden de este reto."
-                ack.applied -> "El ESP32 confirmó la apertura del reto libre. El cierre es automático; no se midió alimento entregado."
-                else -> "El ESP32 rechazó la apertura del reto libre. No se repetirá la orden."
+                ack == null -> {
+                    runCatching { onServoOutcome?.invoke(false, "Reto libre", "sin respuesta del ESP32") }
+                    "Sin confirmación del ESP32. Resultado desconocido; no se repetirá la orden de este reto."
+                }
+                ack.applied -> {
+                    runCatching { onServoOutcome?.invoke(true, "Reto libre", "confirmado") }
+                    "El ESP32 confirmó la apertura del reto libre. El cierre es automático; no se midió alimento entregado."
+                }
+                else -> {
+                    runCatching { onServoOutcome?.invoke(false, "Reto libre", "orden rechazada") }
+                    "El ESP32 rechazó la apertura del reto libre. No se repetirá la orden."
+                }
             }
         } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { "No se pudo confirmar la apertura del reto libre. Resultado desconocido; no se repetirá la orden." }
+        catch (_: Exception) {
+            runCatching { onServoOutcome?.invoke(false, "Reto libre", "error de comunicación") }
+            "No se pudo confirmar la apertura del reto libre. Resultado desconocido; no se repetirá la orden."
+        }
         return FreeQuizOpeningResult(notice, false)
     }
 }

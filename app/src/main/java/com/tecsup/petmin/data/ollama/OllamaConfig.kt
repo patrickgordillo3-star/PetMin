@@ -30,12 +30,12 @@ object OllamaConfig {
         val parsed = normalized.toHttpUrlOrNull()
         require(
             parsed != null &&
-                parsed.scheme in setOf("http", "https") &&
-                parsed.encodedPath == "/" &&
-                parsed.query == null &&
-                parsed.fragment == null &&
-                parsed.username.isEmpty() &&
-                parsed.password.isEmpty()
+                    parsed.scheme in setOf("http", "https") &&
+                    parsed.encodedPath == "/" &&
+                    parsed.query == null &&
+                    parsed.fragment == null &&
+                    parsed.username.isEmpty() &&
+                    parsed.password.isEmpty()
         ) { "Escribe una URL válida, por ejemplo http://192.168.1.20:11434." }
         return normalized
     }
