@@ -599,7 +599,7 @@ private fun ScreenContent(
         modifier.fillMaxSize()
             .verticalScroll(screenScrollState)
             .padding(horizontal = 16.dp)
-            .padding(bottom = 16.dp),
+            .padding(bottom = 76.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Spacer(Modifier.height(2.dp))
@@ -692,10 +692,6 @@ private fun ScreenContent(
 @Composable
 private fun HomeScreen(onNavigate: (PetTab) -> Unit, feedingState: FeedingUiState) {
     MascotHeroCard("¡Hola, cuidador!", "Aprendamos a cuidar a tu mascota, paso a paso.", PetSky)
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        QuickLinkCard(Modifier.weight(1f).testTag("homeLearn"), "Aprender", R.drawable.pet_books, PetLemon) { onNavigate(PetTab.Learn) }
-        QuickLinkCard(Modifier.weight(1f).testTag("homeGame"), "Juego", R.drawable.pet_play_toy, PetLilac) { onNavigate(PetTab.Game) }
-    }
 
     val now = System.currentTimeMillis()
     val nextMeal = feedingState.schedules.filter { it.isActive }.mapNotNull { schedule ->
@@ -770,11 +766,11 @@ private fun HomeScreen(onNavigate: (PetTab) -> Unit, feedingState: FeedingUiStat
         }
     }
 
-    SectionHeading("Misiones en familia")
-    Text("Elige una idea para hoy.", style = MaterialTheme.typography.bodyLarge, color = PetSecondaryText)
-    HomeMissionList()
-
     SectionHeading("¿Qué hacemos hoy?")
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        QuickLinkCard(Modifier.weight(1f).testTag("homeLearn"), "Aprender", R.drawable.pet_books, PetLemon) { onNavigate(PetTab.Learn) }
+        QuickLinkCard(Modifier.weight(1f).testTag("homeGame"), "Juego", R.drawable.pet_play_toy, PetLilac) { onNavigate(PetTab.Game) }
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         QuickLinkCard(
             modifier = Modifier.weight(1f),
@@ -787,7 +783,7 @@ private fun HomeScreen(onNavigate: (PetTab) -> Unit, feedingState: FeedingUiStat
             modifier = Modifier.weight(1f),
             title = "Mi mascota",
             illustration = R.drawable.pet_clipboard,
-            color = PetLilac,
+            color = PetPeach,
             onClick = { onNavigate(PetTab.Profile) }
         )
     }
