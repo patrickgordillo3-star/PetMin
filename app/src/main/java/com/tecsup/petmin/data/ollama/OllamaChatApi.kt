@@ -38,8 +38,279 @@ class OllamaChatException(
 ) : Exception(userMessage, cause)
 
 class SmartPetMinChatApi(
-    apiKey: String = BuildConfig.GROQ_API_KEY,
-    model: String = BuildConfig.GROQ_MODEL
+    private val geminiApiKey: String = BuildConfig.GEMINI_API_KEY,
+    private val geminiModel: String = BuildConfig.GEMINI_MODEL,
+    ollamaBaseUrl: String = OllamaConfig.baseUrl,
+    ollamaModel: String = OllamaConfig.model,
+    ollamaBaseUrlProvider: (() -> String)? = null
+) : OllamaChatApi {
+    private val geminiApi = GeminiChatApi(apiKey = geminiApiKey, model = geminiModel)
+    private val ollamaApi = OkHttpOllamaChatApi(
+        baseUrl = ollamaBaseUrl,
+        model = ollamaModel,
+        baseUrlProvider = ollamaBaseUrlProvider
+    )
+
+    private fun activeApi(): OllamaChatApi =
+        if (geminiApiKey.isNotBlank()) geminiApi else ollamaApi
+
+    override suspend fun chat(messages: List<OllamaChatMessage>): String =
+        activeApi().chat(messages)
+
+    override suspend fun chatJson(messages: List<OllamaChatMessage>): String =
+        activeApi().chatJson(messages)
+
+    override suspend fun chatJson(messages: List<OllamaChatMessage>, schema: JSONObject): String =
+        activeApi().chatJson(messages, schema)
+}
+
+class GeminiChatApi(
+    private val apiKey: String = BuildConfig.GEMINI_API_KEY,
+    private val model: String = BuildConfig.GEMINI_MODEL,
+    private val client: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(45, TimeUnit.SECONDS)
+        .callTimeout(45, TimeUnit.SECONDS)
+        .build()
+) : OllamaChatApi {
+
+    @Volatile
+    private var resolvedModel: String? = null
+
+    override suspend fun chat(messages: List<OllamaChatMessage>): String =
+        request(messages, jsonMode = false)
+
+    override suspend fun chatJson(messages: List<OllamaChatMessage>): String =
+        request(messages, jsonMode = true)
+
+    override suspend fun chatJson(messages: List<OllamaChatMessage>, schema: JSONObject): String =
+        request(messages, jsonMode = true)
+
+    private suspend fun request(messages: List<OllamaChatMessage>, jsonMode: Boolean): String =
+        withContext(Dispatchers.IO) {
+            val cleanKey = apiKey.trim()
+            if (cleanKey.isBlank()) {
+                throw OllamaChatException("Falta configurar GEMINI_API_KEY en local.properties.")
+            }
+
+            val systemPrompt = messages
+                .filter { it.role == "system" && it.content.isNotBlank() }
+                .joinToString("\n\n") { it.content.trim() }
+
+            val contents = JSONArray()
+            messages.filter { it.role != "system" && it.content.isNotBlank() }.forEach { msg ->
+                val geminiRole = if (msg.role == "assistant") "model" else "user"
+                val lastObj = if (contents.length() > 0) contents.getJSONObject(contents.length() - 1) else null
+                if (lastObj != null && lastObj.optString("role") == geminiRole) {
+                    val parts = lastObj.getJSONArray("parts")
+                    val prevText = parts.getJSONObject(0).getString("text")
+                    parts.getJSONObject(0).put("text", "$prevText\n${msg.content.trim()}")
+                } else {
+                    contents.put(
+                        JSONObject()
+                            .put("role", geminiRole)
+                            .put("parts", JSONArray().put(JSONObject().put("text", msg.content.trim())))
+                    )
+                }
+            }
+
+            if (contents.length() == 0) {
+                throw OllamaChatException("Escribe una pregunta antes de enviarla.")
+            }
+
+            val generationConfig = JSONObject()
+                .put("temperature", if (jsonMode) 0.1 else 0.4)
+                .put("maxOutputTokens", if (jsonMode) 1400 else 512)
+
+            if (jsonMode) {
+                generationConfig.put("responseMimeType", "application/json")
+            }
+
+            val payload = JSONObject()
+                .put("contents", contents)
+                .put("generationConfig", generationConfig)
+
+            if (systemPrompt.isNotBlank()) {
+                payload.put(
+                    "systemInstruction",
+                    JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPrompt)))
+                )
+            }
+
+            val candidatesToTry = buildList {
+                resolvedModel?.let { add(it) }
+                add(model.trim())
+                add("gemini-2.5-flash-lite")
+                add("gemini-2.5-flash")
+                add("gemini-2.0-flash")
+                add("gemini-flash-latest")
+            }.filter { it.isNotBlank() && isTextChatModel(it) }.distinct().toMutableList()
+
+            var lastTransientCode = 0
+            var lastErrorDetail = ""
+            var discoveredTried = false
+            var index = 0
+
+            while (index < candidatesToTry.size) {
+                val candidateModel = candidatesToTry[index]
+                index++
+
+                val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/$candidateModel:generateContent"
+                    .toHttpUrlOrNull()
+                    ?: throw OllamaChatException("El modelo de Gemini configurado no es válido.")
+
+                val requestBody = payload.toString()
+                    .toRequestBody("application/json; charset=utf-8".toMediaType())
+
+                val request = Request.Builder()
+                    .url(endpoint)
+                    .addHeader("x-goog-api-key", cleanKey)
+                    .post(requestBody)
+                    .build()
+
+                try {
+                    val response = client.newCall(request).awaitBody()
+                    val body = response.body
+                    if (!response.isSuccessful) {
+                        val apiDetail = runCatching {
+                            JSONObject(body.orEmpty()).optJSONObject("error")?.optString("message").orEmpty()
+                        }.getOrDefault("")
+
+                        val isUnsupportedModel400 = response.code == 400 && (
+                                apiDetail.contains("modalities", ignoreCase = true) ||
+                                        apiDetail.contains("not supported", ignoreCase = true) ||
+                                        apiDetail.contains("not found", ignoreCase = true)
+                                )
+
+                        if (response.code in listOf(404, 429, 500, 502, 503, 504) || isUnsupportedModel400) {
+                            lastTransientCode = response.code
+                            lastErrorDetail = apiDetail
+                            if (index >= candidatesToTry.size && !discoveredTried) {
+                                discoveredTried = true
+                                discoverTextChatModels(cleanKey).forEach { discovered ->
+                                    if (discovered !in candidatesToTry) {
+                                        candidatesToTry.add(discovered)
+                                    }
+                                }
+                            }
+                            if (index < candidatesToTry.size && response.code in listOf(429, 500, 502, 503, 504)) {
+                                delay(350)
+                            }
+                            continue
+                        }
+
+                        val userMsg = when (response.code) {
+                            400, 401, 403 -> "Clave de Gemini inválida o sin permisos (${response.code}).${apiDetail.take(120)}"
+                            else -> "Gemini respondió con un error (${response.code}). Inténtalo de nuevo."
+                        }
+                        throw OllamaChatException(userMsg.trim())
+                    }
+
+                    if (body.isNullOrBlank()) {
+                        throw OllamaChatException("Gemini devolvió una respuesta vacía. Inténtalo de nuevo.")
+                    }
+
+                    try {
+                        val candidates = JSONObject(body).optJSONArray("candidates")
+                            ?: throw OllamaChatException("Gemini no devolvió candidatos de respuesta.")
+                        if (candidates.length() == 0) {
+                            throw OllamaChatException("Gemini no pudo responder esa consulta. Intenta reformularla.")
+                        }
+                        val parts = candidates.getJSONObject(0)
+                            .getJSONObject("content")
+                            .getJSONArray("parts")
+                        val answer = buildString {
+                            for (i in 0 until parts.length()) {
+                                val text = parts.getJSONObject(i).optString("text")
+                                if (text.isNotBlank()) append(text)
+                            }
+                        }.trim()
+                        if (answer.isNotEmpty()) {
+                            resolvedModel = candidateModel
+                            return@withContext answer
+                        }
+                        throw OllamaChatException("Gemini devolvió una respuesta vacía. Inténtalo de nuevo.")
+                    } catch (exception: JSONException) {
+                        throw OllamaChatException("No se pudo interpretar la respuesta de Gemini.", exception)
+                    }
+                } catch (exception: OllamaChatException) {
+                    throw exception
+                } catch (exception: InterruptedIOException) {
+                    throw OllamaChatException("Gemini tardó demasiado en responder. Inténtalo de nuevo.", exception)
+                } catch (exception: IOException) {
+                    throw OllamaChatException("Sin conexión a internet para consultar a Gemini. Verifica tu red.", exception)
+                }
+            }
+
+            val finalMessage = when (lastTransientCode) {
+                503, 500, 502, 504 -> "Los servidores de Gemini están muy ocupados ($lastTransientCode). Toca Reintentar en unos segundos."
+                429 -> "Límite temporal de consultas alcanzado. Inténtalo en unos segundos."
+                else -> "No se encontró un modelo de texto compatible en Gemini. ${lastErrorDetail.take(120)}"
+            }
+            throw OllamaChatException(finalMessage.trim())
+        }
+
+    private fun isTextChatModel(modelName: String): Boolean {
+        val lower = modelName.lowercase()
+        if (!lower.startsWith("gemini-")) return false
+        val excludedTokens = listOf(
+            "tts", "image", "audio", "embedding", "aqa",
+            "imagen", "veo", "robotics", "computer-use", "deep-research"
+        )
+        return excludedTokens.none { it in lower }
+    }
+
+    private fun discoverTextChatModels(cleanKey: String): List<String> {
+        val modelsUrl = "https://generativelanguage.googleapis.com/v1beta/models".toHttpUrlOrNull() ?: return emptyList()
+        val request = Request.Builder()
+            .url(modelsUrl)
+            .addHeader("x-goog-api-key", cleanKey)
+            .get()
+            .build()
+        return runCatching {
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@use emptyList()
+                val raw = response.body.string()
+                val models = JSONObject(raw).optJSONArray("models") ?: return@use emptyList()
+                val supported = mutableListOf<String>()
+                for (i in 0 until models.length()) {
+                    val item = models.getJSONObject(i)
+                    val name = item.optString("name").removePrefix("models/")
+                    val methods = item.optJSONArray("supportedGenerationMethods") ?: continue
+                    var supportsGenerate = false
+                    for (j in 0 until methods.length()) {
+                        if (methods.optString(j) == "generateContent") {
+                            supportsGenerate = true
+                            break
+                        }
+                    }
+                    if (supportsGenerate && isTextChatModel(name)) {
+                        supported.add(name)
+                    }
+                }
+                supported.sortedBy { name ->
+                    when {
+                        name.contains("2.5-flash-lite") -> 0
+                        name.contains("2.5-flash") -> 1
+                        name.contains("2.0-flash") -> 2
+                        name.contains("flash") -> 3
+                        else -> 4
+                    }
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+}
+
+class OkHttpOllamaChatApi(
+    private val baseUrl: String = OllamaConfig.baseUrl,
+    private val model: String = OllamaConfig.model,
+    private val client: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(5, TimeUnit.SECONDS)
+        .readTimeout(120, TimeUnit.SECONDS)
+        .callTimeout(120, TimeUnit.SECONDS)
+        .build(),
+    private val baseUrlProvider: (() -> String)? = null
 ) : OllamaChatApi {
     private val cloudApi = GroqChatApi(apiKey = apiKey, model = model)
 

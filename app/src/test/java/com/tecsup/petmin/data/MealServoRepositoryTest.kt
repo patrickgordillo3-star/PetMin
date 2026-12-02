@@ -496,9 +496,15 @@ class MealServoRepositoryTest {
         init { confirmPlan() }
         val claimedFreeQuizzes = mutableSetOf<String>()
         var failFreeClaim = false
-        fun repository() = MealServoRepository(rows, rows, scheduleDao, mqtt,
+        fun repository() = MealServoRepository(
+            rows,
+            rows,
+            scheduleDao,
+            mqtt,
             freeQuizClaims = FreeQuizOpeningClaims { if (failFreeClaim) error("storage unavailable"); claimedFreeQuizzes.add(it) },
-            zoneProvider = { java.util.TimeZone.getDefault() }) { clock }
+            zoneProvider = { java.util.TimeZone.getDefault() },
+            now = { clock }
+        )
         val service = repository()
         fun completed() { rows.row = FeedingOccurrenceEntity(id, 1, mealTime, schedule.amountGrams, portionLevel = schedule.portionLevel, missionStatus = "COMPLETED", correctAnswers = 5) }
         var generatedQuestions = careQuizQuestions.map { OllamaQuizQuestion(it.topic, it.prompt, it.options, it.correctAnswer, it.explanation) }

@@ -127,6 +127,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -169,9 +170,9 @@ import com.tecsup.petmin.data.esp32.UnavailableEsp32Transport
 import com.tecsup.petmin.data.learn.LearnStoreConfig
 import com.tecsup.petmin.data.learn.LearnStoreRepository
 import com.tecsup.petmin.data.ollama.DefaultOllamaChatRepository
+import com.tecsup.petmin.data.ollama.OllamaConfig
 import com.tecsup.petmin.data.ollama.SharedPreferencesQuizQuestionHistory
 import com.tecsup.petmin.data.ollama.SmartPetMinChatApi
-import com.tecsup.petmin.ui.auth.AuthenticationGate
 import com.tecsup.petmin.ui.components.ChallengeAdvanceSelector
 import com.tecsup.petmin.ui.components.ChildFriendlyHero
 import com.tecsup.petmin.ui.components.DispenserTestPanel
@@ -309,7 +310,11 @@ private fun PetMinApp(
     }
     val learnRepository = remember(context) {
         DefaultOllamaChatRepository(
-            SmartPetMinChatApi(),
+            SmartPetMinChatApi(
+                ollamaBaseUrl = ollamaBaseUrl,
+                ollamaModel = OllamaConfig.model,
+                ollamaBaseUrlProvider = { OllamaConfig.baseUrl(context) }
+            ),
             questionHistory = SharedPreferencesQuizQuestionHistory(
                 context.getSharedPreferences("petmin_education", Context.MODE_PRIVATE)
             ),
@@ -812,100 +817,28 @@ private fun HomeScreen(
         colors = CardDefaults.cardColors(containerColor = PetMint),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Surface(shape = CircleShape, color = Color.White.copy(alpha = 0.85f)) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Icon(Icons.Filled.Restaurant, contentDescription = null, tint = PetBlue, modifier = Modifier.size(14.dp))
-                        Text(
-                            "PRÓXIMA COMIDA",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = PetBlue,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                    }
-                }
-                Surface(shape = CircleShape, color = Color.White, modifier = Modifier.size(34.dp)) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = "Ver comidas",
-                            tint = PetBlue,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-            }
-
-            if (feedingState.isLoading || feedingState.loadErrorMessage != null) {
-                Text(
-                    if (feedingState.isLoading) "Cargando los horarios…" else "No se pudieron consultar los horarios.",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = PetText
-                )
-            } else if (nextMeal == null) {
-                Text(
-                    "Sin horario programado",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = PetText,
-                    fontWeight = FontWeight.ExtraBold
-                )
-                Text(
-                    "Aún sin horario. Pide ayuda a un adulto para crear un plan.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = PetSecondaryText
-                )
-            } else {
-                val (schedule, occurrence) = nextMeal
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(
-                            schedule.name,
-                            style = MaterialTheme.typography.titleLarge,
-                            color = PetText,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                        Text(
-                            SimpleDateFormat("EEE d MMM · hh:mm a", Locale.forLanguageTag("es-PE"))
-                                .format(Date(occurrence.scheduledAtEpochMillis))
-                                .replaceFirstChar { it.uppercase() },
-                            style = MaterialTheme.typography.titleMedium,
-                            color = PetBlue,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            VisualPortion.description(schedule.amountGrams, schedule.portionLevel),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = PetSecondaryText
-                        )
-                    }
-                    if (schedule.portionLevel != null) {
-                        VisualPortionPlate(schedule.portionLevel, Modifier.size(62.dp))
-                    } else {
-                        Image(
-                            painterResource(R.drawable.pet_food_bowl),
-                            contentDescription = null,
-                            modifier = Modifier.size(56.dp),
-                            contentScale = ContentScale.Fit
-                        )
-                    }
+        if (feedingState.isLoading || feedingState.loadErrorMessage != null) {
+            Text(
+                if (feedingState.isLoading) "Cargando los horarios…" else "No se pudieron consultar los horarios.",
+                style = MaterialTheme.typography.bodyLarge
+            )
+        } else if (nextMeal == null) {
+            Text("Próxima comida", style = MaterialTheme.typography.titleMedium, color = PetText, fontWeight = FontWeight.Bold)
+            Text("Aún sin horario. Pide ayuda a un adulto.", style = MaterialTheme.typography.bodyLarge, color = PetSecondaryText)
+        } else {
+            val (schedule, occurrence) = nextMeal
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(Icons.Filled.Restaurant, contentDescription = null, tint = PetBlue, modifier = Modifier.size(32.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Próxima comida", style = MaterialTheme.typography.titleMedium, color = PetText, fontWeight = FontWeight.Bold)
+                    Text(schedule.name, style = MaterialTheme.typography.titleLarge, color = PetBlue, fontWeight = FontWeight.ExtraBold)
+                    Text(
+                        java.text.SimpleDateFormat("EEE d MMM · h:mm a", java.util.Locale.forLanguageTag("es-PE"))
+                            .format(java.util.Date(occurrence.scheduledAtEpochMillis))
+                            .replaceFirstChar { it.uppercase() },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = PetText
+                    )
                 }
             }
         }
@@ -1561,52 +1494,23 @@ private fun FeedingScheduleBottomSheet(
     onCancel: () -> Unit
 ) {
     var showEndDate by remember(state.editingId, state.endDateEpochDay) { mutableStateOf(state.endDateEpochDay != null) }
-    var showTimePicker by remember { mutableStateOf(false) }
-    var showStartDatePicker by remember { mutableStateOf(false) }
-    var showEndDatePicker by remember { mutableStateOf(false) }
+    val preventSheetBounce = remember {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: androidx.compose.ui.geometry.Offset,
+                available: androidx.compose.ui.geometry.Offset,
+                source: androidx.compose.ui.input.nestedscroll.NestedScrollSource
+            ): androidx.compose.ui.geometry.Offset = available.copy(x = 0f)
 
-    if (showTimePicker) {
-        val parts = state.time.split(":")
-        val hour = parts.getOrNull(0)?.toIntOrNull() ?: 8
-        val minute = parts.getOrNull(1)?.toIntOrNull() ?: 0
-        PetMinTimePickerDialog(
-            initialHour = hour,
-            initialMinute = minute,
-            onDismiss = { showTimePicker = false },
-            onConfirm = { formatted24h ->
-                onTimeChange(formatted24h)
-                showTimePicker = false
-            }
-        )
+            override suspend fun onPostFling(
+                consumed: androidx.compose.ui.unit.Velocity,
+                available: androidx.compose.ui.unit.Velocity
+            ): androidx.compose.ui.unit.Velocity = available.copy(x = 0f)
+        }
     }
-
-    if (showStartDatePicker) {
-        PetMinDatePickerDialog(
-            initialEpochDay = state.draftDateEpochDay,
-            title = if (state.isOneTime) "Fecha de la comida" else "Fecha de inicio",
-            onDismiss = { showStartDatePicker = false },
-            onConfirm = { epochDay ->
-                onDraftDate(epochDay)
-                showStartDatePicker = false
-            }
-        )
-    }
-
-    if (showEndDatePicker) {
-        PetMinDatePickerDialog(
-            initialEpochDay = state.endDateEpochDay ?: state.draftDateEpochDay,
-            title = "Fecha de finalización",
-            onDismiss = { showEndDatePicker = false },
-            onConfirm = { epochDay ->
-                onEndDate(epochDay)
-                showEndDatePicker = false
-            }
-        )
-    }
-
     ModalBottomSheet(onDismissRequest = onCancel, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = PetBackground) {
         Column(
-            Modifier.fillMaxWidth().fillMaxHeight(0.88f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 26.dp),
+            Modifier.fillMaxWidth().fillMaxHeight(0.88f).nestedScroll(preventSheetBounce).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 26.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1653,19 +1557,13 @@ private fun FeedingScheduleBottomSheet(
                 )
             }
             Text("Hora programada", style = MaterialTheme.typography.labelLarge, color = PetText, fontWeight = FontWeight.SemiBold)
-            OutlinedButton(
-                onClick = { showTimePicker = true },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.White)
-            ) {
-                Icon(Icons.Filled.AccessTime, contentDescription = null, tint = PetBlue, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = if (state.time.isBlank()) "Seleccionar hora (AM / PM)" else formatTimeString12h(state.time),
-                    color = PetText,
-                    fontWeight = FontWeight.SemiBold
-                )
+            OutlinedButton(onClick = {
+                val parts = state.time.split(":")
+                val hour = parts.getOrNull(0)?.toIntOrNull() ?: 8
+                val minute = parts.getOrNull(1)?.toIntOrNull() ?: 0
+                android.app.TimePickerDialog(context, { _, h, m -> onTimeChange("%02d:%02d".format(h, m)) }, hour, minute, false).show()
+            }, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp), shape = RoundedCornerShape(16.dp)) {
+                Text(if (state.time.isBlank()) "Seleccionar hora (AM / PM)" else formatTimeStringAmPm(state.time))
             }
             if (!state.isOneTime) {
                 Text("Se repite en", style = MaterialTheme.typography.labelLarge, color = PetText, fontWeight = FontWeight.SemiBold)
@@ -1721,15 +1619,31 @@ private fun FeedingPlanBottomSheet(
     onSave: () -> Unit,
     onClose: () -> Unit
 ) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val preventSheetBounce = remember {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: androidx.compose.ui.geometry.Offset,
+                available: androidx.compose.ui.geometry.Offset,
+                source: androidx.compose.ui.input.nestedscroll.NestedScrollSource
+            ): androidx.compose.ui.geometry.Offset = available.copy(x = 0f)
+
+            override suspend fun onPostFling(
+                consumed: androidx.compose.ui.unit.Velocity,
+                available: androidx.compose.ui.unit.Velocity
+            ): androidx.compose.ui.unit.Velocity = available.copy(x = 0f)
+        }
+    }
     ModalBottomSheet(
         onDismissRequest = onClose,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = sheetState,
         containerColor = PetBackground
     ) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
                 .fillMaxHeight(0.90f)
+                .nestedScroll(preventSheetBounce)
                 .padding(horizontal = 18.dp),
             contentPadding = PaddingValues(bottom = 26.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -1912,19 +1826,21 @@ private fun PlanMealEditorCard(
                 shape = RoundedCornerShape(15.dp),
                 colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = Color.White, focusedContainerColor = Color.White)
             )
-            OutlinedButton(
-                onClick = { showTimePicker = true },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.White)
-            ) {
-                Icon(Icons.Filled.AccessTime, contentDescription = null, tint = PetBlue, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = if (draft.time.isBlank()) "Seleccionar hora (AM / PM)" else formatTimeString12h(draft.time),
-                    color = PetText,
-                    fontWeight = FontWeight.SemiBold
-                )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(
+                    onClick = {
+                        val parts = draft.time.split(":")
+                        val hour = parts.getOrNull(0)?.toIntOrNull() ?: 8
+                        val minute = parts.getOrNull(1)?.toIntOrNull() ?: 0
+                        android.app.TimePickerDialog(context, { _, h, m -> onChange { copy(time = "%02d:%02d".format(h, m)) } }, hour, minute, false).show()
+                    },
+                    modifier = Modifier.weight(0.85f).heightIn(min = 52.dp),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Icon(Icons.Filled.AccessTime, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text(if (draft.time.isBlank()) "Hora (AM/PM)" else formatTimeStringAmPm(draft.time))
+                }
             }
             ChallengeAdvanceSelector(draft.notificationLeadMinutes) { minutes -> onChange { copy(notificationLeadMinutes = minutes) } }
             VisualPortionSelector(draft.portionLevel, { level -> onChange { copy(portionLevel = level, amountGrams = "") } }, title = "Porción de esta comida")
@@ -3551,21 +3467,22 @@ private fun FeedbackText(message: String, isError: Boolean = false) {
 }
 
 private fun formatTime(timeMinutes: Int): String {
-    val totalHours = (timeMinutes / 60) % 24
-    val minute = timeMinutes % 60
-    val period = if (totalHours < 12) "AM" else "PM"
-    val hour12 = when (totalHours % 12) {
-        0 -> 12
-        else -> totalHours % 12
+    val hour24 = (timeMinutes / 60).coerceIn(0, 23)
+    val minute = (timeMinutes % 60).coerceIn(0, 59)
+    val period = if (hour24 < 12) "a. m." else "p. m."
+    val hour12 = when {
+        hour24 == 0 -> 12
+        hour24 > 12 -> hour24 - 12
+        else -> hour24
     }
-    return "%02d:%02d %s".format(hour12, minute, period)
+    return "%d:%02d %s".format(hour12, minute, period)
 }
 
-private fun formatTimeString12h(raw: String): String {
-    val parts = raw.split(":")
-    val hour = parts.getOrNull(0)?.toIntOrNull() ?: return raw
-    val minute = parts.getOrNull(1)?.toIntOrNull() ?: return raw
-    return formatTime(hour * 60 + minute)
+private fun formatTimeStringAmPm(rawTime: String): String {
+    val parts = rawTime.split(":")
+    val hour24 = parts.getOrNull(0)?.toIntOrNull() ?: return rawTime
+    val minute = parts.getOrNull(1)?.toIntOrNull() ?: return rawTime
+    return formatTime(hour24 * 60 + minute)
 }
 
 @Composable
