@@ -34,13 +34,13 @@ android {
 
         buildConfigField(
             "String",
-            "OLLAMA_BASE_URL",
-            buildConfigString(petMinLocalProperties.getProperty("petmin.ollama.baseUrl", "http://10.0.2.2:11434"))
+            "GROQ_API_KEY",
+            buildConfigString(petMinLocalProperties.getProperty("GROQ_API_KEY", "").trim())
         )
         buildConfigField(
             "String",
-            "OLLAMA_MODEL",
-            buildConfigString(petMinLocalProperties.getProperty("petmin.ollama.model", "petmin-educador:latest"))
+            "GROQ_MODEL",
+            buildConfigString(petMinLocalProperties.getProperty("GROQ_MODEL", "llama-3.3-70b-versatile").trim())
         )
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

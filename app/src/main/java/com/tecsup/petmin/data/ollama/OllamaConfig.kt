@@ -5,9 +5,9 @@ import com.tecsup.petmin.BuildConfig
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 object OllamaConfig {
-    const val EMULATOR_BASE_URL = "http://10.0.2.2:11434"
-    val baseUrl: String = BuildConfig.OLLAMA_BASE_URL
-    val model: String = BuildConfig.OLLAMA_MODEL
+    const val EMULATOR_BASE_URL = "[http://10.0.2.2:11434](http://10.0.2.2:11434)"
+    val baseUrl: String = EMULATOR_BASE_URL
+    val model: String = BuildConfig.GROQ_MODEL
 
     private const val PREFERENCES = "petmin_ollama"
     private const val BASE_URL_KEY = "base_url"
@@ -30,13 +30,13 @@ object OllamaConfig {
         val parsed = normalized.toHttpUrlOrNull()
         require(
             parsed != null &&
-                parsed.scheme in setOf("http", "https") &&
-                parsed.encodedPath == "/" &&
-                parsed.query == null &&
-                parsed.fragment == null &&
-                parsed.username.isEmpty() &&
-                parsed.password.isEmpty()
-        ) { "Escribe una URL válida, por ejemplo http://192.168.1.20:11434." }
+                    parsed.scheme in setOf("http", "https") &&
+                    parsed.encodedPath == "/" &&
+                    parsed.query == null &&
+                    parsed.fragment == null &&
+                    parsed.username.isEmpty() &&
+                    parsed.password.isEmpty()
+        ) { "Escribe una URL válida, por ejemplo [http://192.168.1.20:11434](http://192.168.1.20:11434)." }
         return normalized
     }
 }
