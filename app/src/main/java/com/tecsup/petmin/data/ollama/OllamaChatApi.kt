@@ -312,8 +312,7 @@ class OkHttpOllamaChatApi(
         .build(),
     private val baseUrlProvider: (() -> String)? = null
 ) : OllamaChatApi {
-    private val cloudApi = GroqChatApi(apiKey = apiKey, model = model)
-
+    private val cloudApi = GroqChatApi(model = model)
     override suspend fun chat(messages: List<OllamaChatMessage>): String =
         cloudApi.chat(messages)
 
