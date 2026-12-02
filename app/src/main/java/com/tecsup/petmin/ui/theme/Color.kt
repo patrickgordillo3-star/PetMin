@@ -2,16 +2,23 @@ package com.tecsup.petmin.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-val PetBlue = Color(0xFF2166CE)
-val PetCyan = Color(0xFF19A9D6)
-val PetBackground = Color(0xFFF4FAFF)
+// Colores principales de marca (azul más vivo y cian amigable para botones e iconos)
+val PetBlue = Color(0xFF1D63D8)
+val PetCyan = Color(0xFF14A8D8)
+
+// Superficies, textos y bordes (contraste limpio para que resalten las tarjetas)
+val PetBackground = Color(0xFFF3F8FD)
 val PetCard = Color(0xFFFFFFFF)
-val PetText = Color(0xFF142B50)
-val PetSecondaryText = Color(0xFF506783)
-val PetBorder = Color(0xFFD8E8F6)
-val PetSky = Color(0xFFDDF2FF)
-val PetMint = Color(0xFFDFF6EA)
-val PetPeach = Color(0xFFFFE8D9)
-val PetLemon = Color(0xFFFFF2C5)
-val PetLilac = Color(0xFFEEE5FF)
-val PetCoral = Color(0xFFFF806E)
+val PetText = Color(0xFF13294B)
+val PetSecondaryText = Color(0xFF4B6482)
+val PetBorder = Color(0xFFD5E4F3)
+
+// Acentos pastel suaves por sección (Inicio, Comidas, Aprender, Juego y Mascota)
+val PetSky = Color(0xFFDDF1FF)
+val PetMint = Color(0xFFDDF5E8)
+val PetPeach = Color(0xFFFFE6D6)
+val PetLemon = Color(0xFFFFF1C2)
+val PetLilac = Color(0xFFEDE3FF)
+
+// Acento cálido de alerta o énfasis
+val PetCoral = Color(0xFFF46D5B)
