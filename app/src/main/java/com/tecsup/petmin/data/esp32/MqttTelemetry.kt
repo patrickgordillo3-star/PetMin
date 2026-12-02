@@ -3,7 +3,7 @@ package com.tecsup.petmin.data.esp32
 /** Strict protocol decoding, shared by the transport and JVM regression tests. */
 object MqttTelemetry {
     val fields = listOf("deviceId", "sessionId", "wifiRssi", "uptimeSeconds", "servoEnabled", "supportsTimedOpen", "maxOpenMs",
-        "supportsScheduledFeeding", "supportsChallengeFeeding", "scheduleVersion", "lastAutoAt", "lastAutoStatus", "id", "action", "status")
+        "supportsScheduledFeeding", "supportsChallengeFeeding", "scheduleVersion", "lastAutoAt", "lastAutoStatus", "id", "action", "status", "reason")
     private val sessionPattern = Regex("[a-f0-9]{32}")
     private val versionPattern = Regex("[a-f0-9]{64}")
     private val uuidPattern = Regex("[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}")
@@ -39,6 +39,8 @@ object MqttTelemetry {
         val action = values["action"] as? String ?: return null
         val status = values["status"] as? String ?: return null
         if (!uuidPattern.matches(id) || action !in setOf("open", "close", "configureSchedule", "completeMeal") || status !in setOf("applied", "rejected")) return null
-        return ServoAcknowledgement(id, action, status == "applied")
+        val reason = (values["reason"] as? String)?.takeIf { it in setOf("storage_error", "clock_invalid", "plan_mismatch",
+            "outside_window", "previous_attempt", "servo_disabled", "servo_busy", "meal_not_found") }
+        return ServoAcknowledgement(id, action, status == "applied", if (status == "rejected") reason else null)
     }
 }

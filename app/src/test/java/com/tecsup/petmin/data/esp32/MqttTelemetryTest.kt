@@ -4,6 +4,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class MqttTelemetryTest {
+    @Test fun rejectionReasonIsOptionalValidatedAndCannotTurnIntoASuccess() {
+        val ack = mapOf("deviceId" to "esp32-001", "sessionId" to session,
+            "id" to "12345678-1234-1234-1234-123456789012", "action" to "completeMeal", "status" to "rejected")
+        val rejected = MqttTelemetry.acknowledgement(ack + ("reason" to "outside_window"), session)!!
+        assertFalse(rejected.applied)
+        assertEquals("outside_window", rejected.reason)
+        assertNull(MqttTelemetry.acknowledgement(ack, session)!!.reason)
+        assertNull(MqttTelemetry.acknowledgement(ack + ("reason" to "untrusted text"), session)!!.reason)
+        assertNull(MqttTelemetry.acknowledgement(ack + mapOf("reason" to "outside_window", "status" to "applied"), session)!!.reason)
+        assertNull(MqttTelemetry.acknowledgement(ack + ("reason" to "outside_window"), "another-session"))
+    }
     private val session = "a".repeat(32)
     private val values = mapOf<String, Any?>("deviceId" to "esp32-001", "sessionId" to session, "wifiRssi" to -50,
         "uptimeSeconds" to 12, "servoEnabled" to true, "supportsTimedOpen" to true, "maxOpenMs" to 3000,

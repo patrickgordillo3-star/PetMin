@@ -28,7 +28,7 @@ Android conserva Room y MVVM. La instantánea de preguntas usa formato v3 para g
 
 ## Estado del contenido
 
-Los temas muestran su cantidad real de preguntas; la estructura no implica que ya tengan 150. Para publicar un paquete nuevo hay que completar y aprobar las 150 preguntas de ese tema. Las 45 gratuitas constituyen el banco inicial disponible; RM y RV quedan preparados para ingresar y revisar su contenido.
+La entrega posterior completa once temas con 150 preguntas cada uno, incluidos aritmética y comprensión de textos. Conserva las 45 gratuitas y el historial existente. Consulta [el catálogo completo y el panel de aprendizaje](petmin-learn-catalogo-completo.md) para la entrega actual y su publicación; los resultados descritos más abajo corresponden a la primera etapa del marketplace.
 
 Si una pregunta coincide con contenido que la cuenta ya utilizó, comprar otro paquete que la incluya no reinicia su uso. Los contadores de preguntas nuevas reflejan ese solapamiento.
 

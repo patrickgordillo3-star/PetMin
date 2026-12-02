@@ -10,6 +10,15 @@ import java.net.UnknownHostException
 import javax.net.ssl.SSLHandshakeException
 
 class MqttDiagnosticsTest {
+    @Test fun rejectedMealExplainsTimingPlanStorageAndPreviousAttemptWithoutExposingUnknownText() {
+        assertTrue(MqttDiagnostics.mealRejection("outside_window").contains("hora futura"))
+        assertTrue(MqttDiagnostics.mealRejection("plan_mismatch").contains("sincronización"))
+        assertTrue(MqttDiagnostics.mealRejection("meal_not_found").contains("sincronización"))
+        assertTrue(MqttDiagnostics.mealRejection("previous_attempt").contains("intento registrado"))
+        assertTrue(MqttDiagnostics.mealRejection("storage_error").contains("guardar"))
+        assertTrue(MqttDiagnostics.mealRejection("servo_busy").contains("otra apertura"))
+        assertFalse(MqttDiagnostics.mealRejection("untrusted text").contains("untrusted text"))
+    }
     @Test fun mealFailureDistinguishesBrokerDeviceTelemetryAndDisabledServo() {
         val now = 100_000L
         val ready = PetMinMqttState(sessionStarted = true, brokerConnected = true, subscriptionsReady = true,

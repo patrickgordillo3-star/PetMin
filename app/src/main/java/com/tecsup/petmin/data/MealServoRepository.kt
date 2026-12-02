@@ -70,7 +70,7 @@ class MealServoRepository(
                     }
                     else -> {
                         status = "SERVO_REJECTED"
-                        "El ESP32 rechazó la apertura. No se repetirá la orden."
+                        MqttDiagnostics.mealRejection(ack.reason)
                     }
                 }
             }

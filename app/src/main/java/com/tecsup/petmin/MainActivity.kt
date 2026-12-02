@@ -768,28 +768,7 @@ private fun FeedingScreen(
         "El reto abre antes de comer. Juega con tu familia: la comida conserva su propio horario.",
         PetMint, DogMood.Neutral
     )
-
-    ContentCard(containerColor = if (automaticState.confirmed) PetMint else PetPeach) {
-        Text("Programación del dispensador", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Text(if (automaticState.confirmed) "Revisa la confirmación del plan y la compatibilidad del ESP32 con apertura por reto."
-            else "Pide a un adulto que revise la confirmación de los horarios en los ajustes.", style = MaterialTheme.typography.bodyMedium)
-        if (showAdultControls) {
-            Text(automaticState.message, style = MaterialTheme.typography.bodyMedium)
-            if (automaticState.canSync) Button(onClick = onSyncAutomatic) { Text("Confirmar y sincronizar horarios") }
-        }
-        if (showAdultControls && lastAutoAt != null) {
-            val at = java.text.SimpleDateFormat("dd/MM HH:mm", androidx.compose.ui.platform.LocalConfiguration.current.locales[0]).format(java.util.Date(lastAutoAt * 1000))
-            Text("Último intento programado ($at): " + when (lastAutoStatus) {
-                "applied" -> "el dispositivo confirmó la orden; revisa el plato, no se midió alimento."
-                "skipped" -> "el ESP32 informó que no aplicó la apertura."
-                else -> "resultado no confirmado."
-            }, style = MaterialTheme.typography.bodySmall)
-        }
-    }
-    (state.loadErrorMessage ?: state.historyErrorMessage)?.let { message ->
-        FeedbackText(message, isError = true)
-        OutlinedButton(onClick = onRetryLoad, modifier = Modifier.fillMaxWidth()) { Text("Reintentar carga") }
-    }
+    
     SectionHeading("Calendario de comidas")
     FeedingMonthlyCalendar(
         schedules = state.schedules,

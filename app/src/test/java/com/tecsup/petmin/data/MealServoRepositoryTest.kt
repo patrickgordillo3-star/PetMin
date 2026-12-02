@@ -12,6 +12,17 @@ import org.junit.Assert.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class MealServoRepositoryTest {
+    @Test fun rejectedMealShowsFirmwareReasonAndDoesNotResendAnAlreadyReservedCommand() = runTest {
+        val f = Fixture()
+        f.completed()
+        f.mqtt.reply = false
+        f.mqtt.reason = "outside_window"
+        val notice = f.service.openForCompletedMission(f.id)
+        assertTrue(notice.contains("hora futura"))
+        assertEquals("SERVO_REJECTED", f.rows.row!!.feedingStatus)
+        f.service.openForCompletedMission(f.id)
+        assertEquals(1, f.mqtt.calls)
+    }
     @Before fun setup() { Dispatchers.setMain(UnconfinedTestDispatcher()) }
     @After fun cleanup() { Dispatchers.resetMain() }
 
@@ -514,6 +525,7 @@ class MealServoRepositoryTest {
             availability = "online", servoEnabled = true, deviceSession = "test-session", lastReceivedAt = System.currentTimeMillis(), supportsTimedOpen = true, supportsScheduledFeeding = true, supportsChallengeFeeding = true, maxOpenMs = 3000))
         override val acknowledgement = MutableStateFlow<ServoAcknowledgement?>(null)
         var reply: Boolean? = true
+        var reason: String? = null
         var fail = false
         var calls = 0
         var restoreCalls = 0
@@ -534,7 +546,7 @@ class MealServoRepositoryTest {
         override suspend fun command(id: String, action: String) {
             calls++
             if (fail) error("network failure")
-            reply?.let { acknowledgement.value = ServoAcknowledgement(id, action, it) }
+            reply?.let { acknowledgement.value = ServoAcknowledgement(id, action, it, reason) }
         }
     }
 

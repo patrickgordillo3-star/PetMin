@@ -69,7 +69,7 @@ interface MqttRepository {
     suspend fun close() = disconnect()
 }
 
-data class ServoAcknowledgement(val id: String, val action: String, val applied: Boolean)
+data class ServoAcknowledgement(val id: String, val action: String, val applied: Boolean, val reason: String? = null)
 
 class PetMinMqttMonitor(private val credentials: MqttCredentialStore? = null) : MqttRepository {
     private val connectionMutex = Mutex()

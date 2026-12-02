@@ -8,6 +8,17 @@ import javax.net.ssl.SSLException
 
 /** Mensajes útiles sin exponer contraseñas ni detalles de excepciones externas. */
 object MqttDiagnostics {
+    fun mealRejection(reason: String?): String = "El ESP32 rechazó la apertura. " + when (reason) {
+        "plan_mismatch", "meal_not_found" -> "La comida no coincide con el plan de la placa. Revisa la sincronización de horarios en Comidas."
+        "outside_window" -> "La hora está fuera del período permitido o la comida se programó cuando su hora ya había pasado. Para una comida nueva, elige una hora futura y comprueba su sincronización."
+        "previous_attempt" -> "Esta comida ya tiene un intento registrado en la placa. Revisa su estado antes de alimentar a tu mascota."
+        "storage_error" -> "La placa no pudo guardar con seguridad el registro de apertura. Revisa el ESP32 antes de continuar."
+        "clock_invalid" -> "El reloj de la placa no es válido. Revisa su conexión y sincronización horaria."
+        "servo_disabled" -> "La placa informa que el servo está deshabilitado. Revisa su configuración."
+        "servo_busy" -> "El servo todavía estaba atendiendo otra apertura. Revisa el estado de ambas comidas."
+        else -> "No se repetirá la orden. Revisa la conexión y el estado de esta comida."
+    }
+
     fun mealUnavailable(state: PetMinMqttState, now: Long, completedMessage: String = "Misión guardada"): String {
         val reason = when {
             !state.sessionStarted && !state.brokerConnected -> "Conecta MQTT en Configuración con la contraseña de Android del servidor actual."

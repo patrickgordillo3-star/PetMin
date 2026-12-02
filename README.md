@@ -27,7 +27,7 @@ La aplicación está construida con Kotlin, Jetpack Compose y Material 3. La arq
 
 El juego obtiene cinco preguntas nuevas de PetMin Learn para la cuenta de Firebase. Cada cuenta empieza con 45 preguntas gratuitas y puede habilitar paquetes de prueba organizados por curso, tema y subtema; los paquetes nuevos requieren 150 preguntas aprobadas del mismo tema. Responder marca una pregunta como usada, sin repetirla en retos nuevos. Las cuatro alternativas se mezclan sin repetir consecutivamente la posición correcta ni usar un ciclo fijo. Las compras siguen siendo **simuladas**, sin cobros reales.
 
-Consulta [el marketplace y su publicación](docs/petmin-learn-marketplace.md) para las reglas, los archivos modificados, las pruebas y los comandos de actualización del servidor. Los retos anteriores conservan sus preguntas y la compra no acciona el ESP32. El agotamiento de preguntas no cambia el respaldo por horario confirmado en la placa.
+Consulta [el catálogo completo y el panel de aprendizaje](docs/petmin-learn-catalogo-completo.md) para los once temas de 150 preguntas, el diseño del panel, las pruebas y la publicación de la entrega actual. [La guía del marketplace](docs/petmin-learn-marketplace.md) describe las reglas del juego. Los retos anteriores conservan sus preguntas y la compra no acciona el ESP32. El agotamiento de preguntas no cambia el respaldo por horario confirmado en la placa.
 
 ## Tutor Ollama
 
