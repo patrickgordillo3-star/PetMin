@@ -3441,11 +3441,19 @@ private fun LearningGameScreen(
             Surface(shape = CircleShape, color = PetLemon) {
                 Text(
                     "${state.totalPoints} pts",
+                Row(
                     modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = PetText,
-                    fontWeight = FontWeight.ExtraBold
-                )
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(Icons.Filled.Verified, contentDescription = null, tint = PetBlue, modifier = Modifier.size(13.dp))
+                    Text(
+                        "${state.completedMissions} · ${state.totalPoints} pts",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = PetText,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
             }
             if (state.mission == null || state.mission.missionStatus == "COMPLETED") {
                 Surface(
