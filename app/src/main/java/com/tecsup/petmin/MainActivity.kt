@@ -738,21 +738,23 @@ private fun PetMinBrand(onOpenDispenserConfig: () -> Unit, onOpenAccount: () -> 
             .windowInsetsPadding(WindowInsets.statusBars)
             .padding(horizontal = 14.dp, vertical = 6.dp),
         shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(22.dp),
         color = Color.White,
-        border = BorderStroke(1.dp, PetBorder.copy(alpha = 0.7f)),
+        border = BorderStroke(1.dp, PetBorder.copy(alpha = 0.75f)),
         shadowElevation = 2.dp
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 4.dp)
+                .padding(horizontal = 10.dp, vertical = 5.dp)
         ) {
             Surface(
                 shape = CircleShape,
                 color = PetSky,
+                border = BorderStroke(1.dp, PetBlue.copy(alpha = 0.18f)),
                 modifier = Modifier
                     .align(Alignment.CenterStart)
-                    .size(40.dp)
+                    .size(42.dp)
             ) {
                 IconButton(onClick = onOpenAccount, modifier = Modifier.testTag("accountSettings")) {
                     Icon(
@@ -772,9 +774,10 @@ private fun PetMinBrand(onOpenDispenserConfig: () -> Unit, onOpenAccount: () -> 
             Surface(
                 shape = CircleShape,
                 color = PetSky,
+                border = BorderStroke(1.dp, PetBlue.copy(alpha = 0.18f)),
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
-                    .size(40.dp)
+                    .size(42.dp)
             ) {
                 IconButton(
                     onClick = onOpenDispenserConfig,
