@@ -1245,6 +1245,20 @@ private fun DailyPetCareTipsRow(onOpenActivities: () -> Unit) {
 @Composable
 private fun PetMapsHomeCard() {
     val context = LocalContext.current
+    val pulseTransition = rememberInfiniteTransition(label = "mapPinPulse")
+    val pulseScale by pulseTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = 1.45f,
+        animationSpec = infiniteRepeatable(tween(1500), RepeatMode.Reverse),
+        label = "pulseScale"
+    )
+    val pulseAlpha by pulseTransition.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 0.05f,
+        animationSpec = infiniteRepeatable(tween(1500), RepeatMode.Reverse),
+        label = "pulseAlpha"
+    )
+
     val openMapsQuery: (String) -> Unit = { query ->
         val uri = Uri.parse("geo:0,0?q=${Uri.encode(query)}")
         val mapIntent = Intent(Intent.ACTION_VIEW, uri).apply {
@@ -1276,115 +1290,136 @@ private fun PetMapsHomeCard() {
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Vista previa visual del mapa (aquí irá el composable GoogleMap con tu API Key)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(142.dp)
+                    .height(164.dp)
                     .clip(RoundedCornerShape(18.dp))
-                    .background(Color(0xFFEAF4FB))
+                    .background(Color(0xFFF1F5F9))
             ) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val w = size.width
                     val h = size.height
 
-                    // Áreas verdes (parques)
-                    drawRoundRect(
-                        color = Color(0xFFD5F2E3),
-                        topLeft = Offset(w * 0.06f, h * 0.14f),
-                        size = Size(w * 0.28f, h * 0.34f),
-                        cornerRadius = CornerRadius(24f, 24f)
-                    )
-                    drawRoundRect(
-                        color = Color(0xFFD5F2E3),
-                        topLeft = Offset(w * 0.68f, h * 0.52f),
-                        size = Size(w * 0.26f, h * 0.36f),
-                        cornerRadius = CornerRadius(24f, 24f)
-                    )
+                    // Manzanas urbanas suaves
+                    val blockColor = Color(0xFFE2E8F0).copy(alpha = 0.65f)
+                    drawRoundRect(blockColor, Offset(w * 0.04f, h * 0.08f), Size(w * 0.24f, h * 0.26f), CornerRadius(14f, 14f))
+                    drawRoundRect(blockColor, Offset(w * 0.36f, h * 0.06f), Size(w * 0.28f, h * 0.22f), CornerRadius(14f, 14f))
+                    drawRoundRect(blockColor, Offset(w * 0.05f, h * 0.66f), Size(w * 0.30f, h * 0.26f), CornerRadius(14f, 14f))
 
-                    // Calles principales y secundarias
-                    val roadColor = Color.White
-                    drawLine(roadColor, Offset(0f, h * 0.35f), Offset(w, h * 0.62f), strokeWidth = 14f)
-                    drawLine(roadColor, Offset(w * 0.22f, 0f), Offset(w * 0.48f, h), strokeWidth = 12f)
-                    drawLine(roadColor, Offset(w * 0.72f, 0f), Offset(w * 0.56f, h), strokeWidth = 10f)
+                    // Parques pet-friendly
+                    val parkColor = Color(0xFFCCFBF1)
+                    drawRoundRect(parkColor, Offset(w * 0.70f, h * 0.10f), Size(w * 0.25f, h * 0.34f), CornerRadius(20f, 20f))
+                    drawRoundRect(parkColor, Offset(w * 0.62f, h * 0.58f), Size(w * 0.32f, h * 0.34f), CornerRadius(20f, 20f))
+
+                    // Canal / río decorativo
                     drawLine(
-                        color = Color(0xFF93C5FD),
-                        start = Offset(w * 0.25f, h * 0.75f),
-                        end = Offset(w * 0.66f, h * 0.32f),
-                        strokeWidth = 6f,
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(16f, 12f), 0f)
+                        color = Color(0xFFBAE6FD),
+                        start = Offset(0f, h * 0.85f),
+                        end = Offset(w * 0.45f, h * 0.45f),
+                        strokeWidth = 18f
+                    )
+
+                    // Avenidas con borde y relleno blanco
+                    val roadBorder = Color(0xFFCBD5E1)
+                    val roadFill = Color.White
+                    drawLine(roadBorder, Offset(0f, h * 0.42f), Offset(w, h * 0.56f), strokeWidth = 18f)
+                    drawLine(roadFill, Offset(0f, h * 0.42f), Offset(w, h * 0.56f), strokeWidth = 13f)
+
+                    drawLine(roadBorder, Offset(w * 0.32f, 0f), Offset(w * 0.54f, h), strokeWidth = 16f)
+                    drawLine(roadFill, Offset(w * 0.32f, 0f), Offset(w * 0.54f, h), strokeWidth = 11f)
+
+                    drawLine(roadFill, Offset(w * 0.76f, 0f), Offset(w * 0.64f, h), strokeWidth = 9f)
+
+                    // Ruta sugerida punteada hacia el parque
+                    drawLine(
+                        color = PetBlue,
+                        start = Offset(w * 0.50f, h * 0.50f),
+                        end = Offset(w * 0.80f, h * 0.26f),
+                        strokeWidth = 5f,
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f), 0f)
                     )
                 }
 
-                // Badge superior izquierdo
-                Surface(
+                // Header superior dentro del mapa
+                Row(
                     modifier = Modifier
-                        .align(Alignment.TopStart)
+                        .fillMaxWidth()
                         .padding(10.dp),
-                    shape = CircleShape,
-                    color = Color.White.copy(alpha = 0.95f),
-                    shadowElevation = 1.dp
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.White.copy(alpha = 0.96f),
+                        shadowElevation = 2.dp
                     ) {
-                        Icon(
-                            Icons.Filled.Explore,
-                            contentDescription = null,
-                            tint = PetBlue,
-                            modifier = Modifier.size(14.dp)
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(Icons.Filled.Explore, contentDescription = null, tint = PetBlue, modifier = Modifier.size(14.dp))
+                            Text(
+                                "PET MAPS · RADAR",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = PetBlue,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
+
+                    Surface(
+                        shape = CircleShape,
+                        color = PetMint,
+                        border = BorderStroke(1.dp, Color.White)
+                    ) {
                         Text(
-                            "GOOGLE MAPS",
+                            "Cerca de ti",
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                             style = MaterialTheme.typography.labelSmall,
-                            color = PetBlue,
-                            fontWeight = FontWeight.ExtraBold
+                            color = QuizCorrect,
+                            fontWeight = FontWeight.Bold
                         )
                     }
                 }
 
-                // Marcador central destacado
-                Surface(
-                    modifier = Modifier.align(Alignment.Center),
-                    shape = CircleShape,
-                    color = PetBlue,
-                    border = BorderStroke(3.dp, Color.White),
-                    shadowElevation = 4.dp
-                ) {
+                // Marcador central con onda radar animada
+                Box(modifier = Modifier.align(Alignment.Center), contentAlignment = Alignment.Center) {
                     Box(
-                        modifier = Modifier.size(42.dp),
-                        contentAlignment = Alignment.Center
+                        modifier = Modifier
+                            .size((44 * pulseScale).dp)
+                            .clip(CircleShape)
+                            .background(PetBlue.copy(alpha = pulseAlpha))
+                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = PetBlue,
+                        border = BorderStroke(3.dp, Color.White),
+                        shadowElevation = 5.dp
                     ) {
-                        Icon(
-                            Icons.Filled.LocationOn,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(24.dp)
-                        )
+                        Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.LocationOn, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+                        }
                     }
                 }
 
-                // Etiqueta inferior derecha
+                // Mini pin secundario en el parque
                 Surface(
                     modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(10.dp),
+                        .align(Alignment.TopEnd)
+                        .padding(top = 42.dp, end = 34.dp),
                     shape = CircleShape,
-                    color = PetMint
+                    color = QuizCorrect,
+                    border = BorderStroke(2.dp, Color.White),
+                    shadowElevation = 2.dp
                 ) {
-                    Text(
-                        "Lugares pet-friendly",
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = QuizCorrect,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Box(modifier = Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Filled.Park, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
+                    }
                 }
             }
 
-            // Título y botón de acción
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1392,13 +1427,13 @@ private fun PetMapsHomeCard() {
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        "Explora lugares cercanos",
+                        "Explora lugares pet-friendly",
                         style = MaterialTheme.typography.titleMedium,
                         color = PetText,
                         fontWeight = FontWeight.ExtraBold
                     )
                     Text(
-                        "Veterinarias, parques y tiendas cerca de ti",
+                        "Abre rutas directas a veterinarias, parques y tiendas",
                         style = MaterialTheme.typography.bodySmall,
                         color = PetSecondaryText,
                         maxLines = 1,
@@ -1407,21 +1442,20 @@ private fun PetMapsHomeCard() {
                 }
                 Surface(
                     shape = CircleShape,
-                    color = PetSky,
-                    modifier = Modifier.size(36.dp)
+                    color = PetBlue,
+                    modifier = Modifier.size(38.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowForward,
                             contentDescription = "Abrir Pet Maps",
-                            tint = PetBlue,
+                            tint = Color.White,
                             modifier = Modifier.size(18.dp)
                         )
                     }
                 }
             }
 
-            // Accesos rápidos por categoría
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
