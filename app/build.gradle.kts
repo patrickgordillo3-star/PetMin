@@ -29,8 +29,8 @@ android {
         applicationId = "com.tecsup.petmin"
         minSdk = 24
         targetSdk = 37
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
 
         buildConfigField(
             "String",
