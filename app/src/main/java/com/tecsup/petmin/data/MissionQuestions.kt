@@ -1,6 +1,6 @@
 package com.tecsup.petmin.data
 
-import com.tecsup.petmin.data.ollama.OllamaQuizQuestion
+import com.tecsup.petmin.data.education.QuizQuestion
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
@@ -8,7 +8,7 @@ import java.io.DataOutputStream
 
 /** Versioned local snapshot, compatible with Android 24 and JVM tests without platform JSON stubs. */
 object MissionQuestions {
-    fun encode(questions: List<OllamaQuizQuestion>): String {
+    fun encode(questions: List<QuizQuestion>): String {
         validate(questions)
         val buffer = ByteArrayOutputStream()
         DataOutputStream(buffer).use { output ->
@@ -33,7 +33,7 @@ object MissionQuestions {
         }
     }
 
-    fun decode(snapshot: String): List<OllamaQuizQuestion> {
+    fun decode(snapshot: String): List<QuizQuestion> {
         require(snapshot.length in 8..128_000 && snapshot.length % 2 == 0)
         val bytes = ByteArray(snapshot.length / 2) { index ->
             val high = snapshot[index * 2].digitToIntOrNull(16) ?: error("Preguntas guardadas inválidas.")
@@ -54,7 +54,7 @@ object MissionQuestions {
                 val attempt = if (version >= 3 && input.readBoolean()) input.readUTF() else null
                 val questionId = if (attempt != null) input.readLong() else null
                 val answered = version >= 3 && input.readBoolean()
-                OllamaQuizQuestion(topic, prompt, options, correct, explanation, attempt, questionId, answered)
+                QuizQuestion(topic, prompt, options, correct, explanation, attempt, questionId, answered)
             }
             require(input.available() == 0)
             validate(questions)
@@ -62,7 +62,7 @@ object MissionQuestions {
         }
     }
 
-    private fun validate(questions: List<OllamaQuizQuestion>) {
+    private fun validate(questions: List<QuizQuestion>) {
         require(questions.size == 5)
         questions.forEach { question ->
             require(question.topic.isNotBlank() && question.prompt.isNotBlank() && question.explanation.isNotBlank())

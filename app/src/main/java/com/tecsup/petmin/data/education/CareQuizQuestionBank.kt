@@ -1,11 +1,11 @@
-package com.tecsup.petmin.data.ollama
+package com.tecsup.petmin.data.education
 
 import java.text.Normalizer
 import kotlin.random.Random
 
-/** Banco revisado de preguntas de cuidado. La selección local no depende de que Ollama genere JSON. */
+/** Banco revisado de preguntas de cuidado. La selección local no depende de la generación de respuestas del tutor. */
 object CareQuizQuestionBank {
-    val questions: List<OllamaQuizQuestion> = listOf(
+    val questions: List<QuizQuestion> = listOf(
         q("Agua", "¿Qué debe tener siempre tu mascota para beber?", listOf("Agua fresca y limpia", "Jugo", "Leche con chocolate"), 0, "El agua fresca y limpia debe estar disponible para perros y gatos."),
         q("Agua", "Si el recipiente de agua está sucio, ¿qué puedes hacer?", listOf("Taparlo", "Pedir ayuda para lavarlo y poner agua limpia", "Añadir tierra"), 1, "Un recipiente limpio ayuda a que el agua se mantenga en buenas condiciones."),
         q("Agua", "¿Dónde conviene colocar el agua de una mascota?", listOf("En un lugar difícil de alcanzar", "Junto a productos de limpieza", "En un sitio limpio y accesible"), 2, "El recipiente debe estar en un lugar limpio y fácil de alcanzar."),
@@ -58,7 +58,7 @@ object CareQuizQuestionBank {
         q("Pedir ayuda", "¿Qué haces si no sabes si una planta es segura para tu gato?", listOf("Dejas que la muerda", "La pruebas tú", "Preguntas a un adulto y mantienes al gato lejos"), 2, "Algunas plantas pueden ser peligrosas; consulta con un adulto."),
     )
 
-    fun chooseFive(history: QuizQuestionHistory, random: Random = Random.Default): List<OllamaQuizQuestion> {
+    fun chooseFive(history: QuizQuestionHistory, random: Random = Random.Default): List<QuizQuestion> {
         val recentPrompts = history.load().takeLast(questions.size).map(::normalize).toSet()
         val notRecentlyUsed = questions.filter { normalize(it.prompt) !in recentPrompts }
         val selected = if (notRecentlyUsed.size >= QUIZ_SIZE) {
@@ -68,7 +68,7 @@ object CareQuizQuestionBank {
             (notRecentlyUsed + questions.filterNot { it in used }.shuffled(random).take(QUIZ_SIZE - notRecentlyUsed.size))
                 .shuffled(random)
         }
-        history.save(selected.map(OllamaQuizQuestion::prompt))
+        history.save(selected.map(QuizQuestion::prompt))
         return selected
     }
 
@@ -78,7 +78,7 @@ object CareQuizQuestionBank {
         .trim()
 
     private fun q(topic: String, prompt: String, options: List<String>, correctAnswer: Int, explanation: String) =
-        OllamaQuizQuestion(topic, prompt, options, correctAnswer, explanation)
+        QuizQuestion(topic, prompt, options, correctAnswer, explanation)
 
     private const val QUIZ_SIZE = 5
 }

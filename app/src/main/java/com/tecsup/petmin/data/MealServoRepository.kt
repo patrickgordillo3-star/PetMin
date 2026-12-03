@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 
-/** El cuestionario fijo habilita una comida; Ollama nunca accede a este servicio. */
+/** El cuestionario fijo habilita una comida; La IA nunca accede a este servicio. */
 class MealServoRepository(
     private val commands: MealServoDao,
     private val occurrences: FeedingOccurrenceDao,

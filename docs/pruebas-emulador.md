@@ -2,7 +2,7 @@
 
 ## Alcance
 
-El equipo puede usar el mismo proyecto en un teléfono físico o en un Android Virtual Device (AVD). No se añadió un simulador de ESP32: las pruebas de hardware se harán posteriormente con una placa física. El juego libre funciona con el banco educativo local; el chat requiere respuestas reales de Ollama.
+El equipo puede usar el mismo proyecto en un teléfono físico o en un Android Virtual Device (AVD). No se añadió un simulador de ESP32: las pruebas de hardware se harán posteriormente con una placa física. El juego obtiene las preguntas de PetMin Learn; el tutor usa respuestas reales de Gemini o Groq por Internet.
 
 ## Preparar Android Studio
 
@@ -13,15 +13,13 @@ El equipo puede usar el mismo proyecto en un teléfono físico o en un Android V
 
 Esta documentación no crea ni instala un AVD automáticamente. Cada integrante debe usar una imagen disponible en su SDK de Android Studio.
 
-## Ollama de la computadora
+## Servicios por Internet
 
-En Aprender, abre el engranaje y pulsa **Usar emulador de Android Studio**. El campo toma `http://10.0.2.2:11434`; pulsa **Guardar** para aplicarlo o **Cancelar** para conservar la dirección anterior. Esta dirección apunta al anfitrión del emulador, no al ESP32.
-
-Ollama debe estar ejecutándose en la misma computadora y tener instalado el modelo del proyecto. Una dirección guardada no confirma conectividad: el chat muestra carga, respuesta real o error. En un teléfono físico usa la IP real de la computadora y permite el acceso LAN de Ollama. No copies una IP personal ni contraseñas al código fuente.
+Pet IA usa Gemini o Groq según las claves configuradas localmente al compilar. No necesita una dirección LAN ni un servidor de modelos en la computadora. Sin una API configurada, el chat muestra el error correspondiente. El banco de preguntas de PetMin Learn usa su propia dirección y la cuenta de Firebase.
 
 ## ESP32 físico: preparación para la siguiente prueba
 
-El MQTT actual usa TLS y un broker remoto. El emulador y el teléfono usan la misma implementación y las mismas comprobaciones reales de disponibilidad, sesión, suscripciones y telemetría reciente. **No cambies el broker por `10.0.2.2`**: esa dirección corresponde solamente a Ollama en la computadora.
+El MQTT actual usa TLS y un broker remoto. El emulador y el teléfono usan la misma implementación y las mismas comprobaciones reales de disponibilidad, sesión, suscripciones y telemetría reciente. Conserva la dirección del broker MQTT real. La dirección del banco educativo y los proveedores del chat son configuraciones independientes.
 
 Cuando se realice la prueba física, abre Configuración del dispensador desde el engranaje de la cabecera y usa la credencial MQTT autorizada. Un broker conectado no demuestra que el ESP32 esté disponible. La prueba manual requiere confirmación explícita y puede accionar la placa física; no la uses como comprobación de interfaz.
 

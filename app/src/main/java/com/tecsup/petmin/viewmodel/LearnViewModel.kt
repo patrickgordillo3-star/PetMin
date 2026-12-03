@@ -2,10 +2,10 @@ package com.tecsup.petmin.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.tecsup.petmin.data.ollama.OllamaChatException
-import com.tecsup.petmin.data.ollama.OllamaChatMessage
-import com.tecsup.petmin.data.ollama.OllamaChatRepository
-import com.tecsup.petmin.data.ollama.OllamaQuizQuestion
+import com.tecsup.petmin.data.education.TutorException
+import com.tecsup.petmin.data.education.TutorMessage
+import com.tecsup.petmin.data.education.TutorRepository
+import com.tecsup.petmin.data.education.QuizQuestion
 import com.tecsup.petmin.data.FeedingMissionRepository
 import com.tecsup.petmin.data.FeedingOccurrenceEntity
 import com.tecsup.petmin.data.MissionQuestions
@@ -24,7 +24,7 @@ import kotlinx.coroutines.launch
 
 data class LearnUiState(
     val question: String = "",
-    val messages: List<OllamaChatMessage> = emptyList(),
+    val messages: List<TutorMessage> = emptyList(),
     val isResponding: Boolean = false,
     val errorMessage: String? = null,
     val quizQuestions: List<CareQuizQuestion> = careQuizQuestions,
@@ -60,7 +60,7 @@ data class CareQuizQuestion(
     val options: List<String>,
     val correctAnswer: Int,
     val explanation: String,
-    val source: OllamaQuizQuestion? = null
+    val source: QuizQuestion? = null
 )
 
 val careQuizQuestions = listOf(
@@ -74,7 +74,7 @@ val careQuizQuestions = listOf(
 enum class DogExpression { NEUTRAL, HAPPY, SAD }
 
 class LearnViewModel(
-    private val repository: OllamaChatRepository,
+    private val repository: TutorRepository,
     private val missionRepository: FeedingMissionRepository? = null,
     private val mealServoRepository: MealServoRepository? = null,
     initialQuestions: List<CareQuizQuestion> = careQuizQuestions
@@ -146,7 +146,7 @@ class LearnViewModel(
                     missionSaveError = null
                 )
             } catch (e: CancellationException) { throw e }
-            catch (e: OllamaChatException) {
+            catch (e: TutorException) {
                 _uiState.value = _uiState.value.copy(
                     mission = createdMission ?: _uiState.value.mission,
                     isGeneratingQuiz = false,
@@ -195,7 +195,7 @@ class LearnViewModel(
                 } catch (e: CancellationException) { throw e }
                 catch (e: Exception) {
                     _uiState.value = _uiState.value.copy(quizAnswerSaving = false,
-                        quizAnswerError = (e as? OllamaChatException)?.userMessage ?: "No se pudo guardar la respuesta. Reintenta antes de continuar.")
+                        quizAnswerError = (e as? TutorException)?.userMessage ?: "No se pudo guardar la respuesta. Reintenta antes de continuar.")
                 }
             }
         } else applyQuizAnswer(state, answer)
@@ -393,7 +393,7 @@ class LearnViewModel(
             try {
                 val generated = repository.generateCareQuizFor("free", fresh)
                 if (generated.size != careQuizQuestions.size) {
-                    throw OllamaChatException("No se pudieron preparar cinco preguntas válidas. Inténtalo de nuevo.")
+                    throw TutorException("No se pudieron preparar cinco preguntas válidas. Inténtalo de nuevo.")
                 }
                 freeQuizId = generated.first().learnAttemptId ?: freeQuizId
                 _uiState.value = _uiState.value.copy(
@@ -406,7 +406,7 @@ class LearnViewModel(
                 )
             } catch (cancellation: CancellationException) {
                 throw cancellation
-            } catch (exception: OllamaChatException) {
+            } catch (exception: TutorException) {
                 _uiState.value = _uiState.value.copy(
                     isGeneratingQuiz = false,
                     quizGenerationError = exception.userMessage
@@ -448,7 +448,7 @@ class LearnViewModel(
                 }
             } catch (cancellation: CancellationException) {
                 throw cancellation
-            } catch (exception: OllamaChatException) {
+            } catch (exception: TutorException) {
                 _uiState.value = _uiState.value.copy(isGeneratingQuiz = false, quizGenerationError = exception.userMessage)
             } catch (_: Exception) {
                 _uiState.value = _uiState.value.copy(isGeneratingQuiz = false, quizGenerationError = "No se pudo preparar este reto. Inténtalo otra vez.")
@@ -456,7 +456,7 @@ class LearnViewModel(
         }
     }
 
-    private suspend fun prepareMissionQuestions(mission: FeedingOccurrenceEntity): Pair<FeedingOccurrenceEntity, List<OllamaQuizQuestion>> {
+    private suspend fun prepareMissionQuestions(mission: FeedingOccurrenceEntity): Pair<FeedingOccurrenceEntity, List<QuizQuestion>> {
         val decoded = mission.questionsSnapshot?.let { runCatching { MissionQuestions.decode(it) }.getOrNull() }
         if (decoded != null) {
             // A process can stop after saving answer five but before awarding points.
@@ -484,7 +484,7 @@ class LearnViewModel(
         val question = current.question.trim()
         if (current.isResponding || question.isEmpty()) return
 
-        val conversation = (current.messages + OllamaChatMessage(role = "user", content = question)).takeLast(99)
+        val conversation = (current.messages + TutorMessage(role = "user", content = question)).takeLast(99)
         _uiState.value = current.copy(
             question = "",
             messages = conversation,
@@ -501,24 +501,24 @@ class LearnViewModel(
         requestResponse(current.messages)
     }
 
-    private fun requestResponse(conversation: List<OllamaChatMessage>) {
+    private fun requestResponse(conversation: List<TutorMessage>) {
         viewModelScope.launch {
             try {
                 val answer = normalizeTutorAnswer(repository.sendConversation(conversation))
-                if (answer.isEmpty()) throw OllamaChatException("Ollama devolvió una respuesta vacía. Inténtalo de nuevo.")
+                if (answer.isEmpty()) throw TutorException("El asistente devolvió una respuesta vacía. Inténtalo de nuevo.")
                 _uiState.value = _uiState.value.copy(
-                    messages = _uiState.value.messages + OllamaChatMessage(role = "assistant", content = answer),
+                    messages = _uiState.value.messages + TutorMessage(role = "assistant", content = answer),
                     isResponding = false,
                     errorMessage = null
                 )
             } catch (cancellation: CancellationException) {
                 throw cancellation
-            } catch (exception: OllamaChatException) {
+            } catch (exception: TutorException) {
                 _uiState.value = _uiState.value.copy(isResponding = false, errorMessage = exception.userMessage)
             } catch (exception: Exception) {
                 _uiState.value = _uiState.value.copy(
                     isResponding = false,
-                    errorMessage = "No se pudo obtener una respuesta. Comprueba la conexión con Ollama e inténtalo de nuevo."
+                    errorMessage = "No se pudo obtener una respuesta. Comprueba tu conexión a Internet e inténtalo de nuevo."
                 )
             }
         }

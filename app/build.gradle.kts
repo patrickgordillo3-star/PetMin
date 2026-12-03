@@ -32,11 +32,6 @@ android {
         versionCode = 2
         versionName = "1.1.0"
 
-        buildConfigField("String", "OLLAMA_BASE_URL",
-            buildConfigString(petMinLocalProperties.getProperty("petmin.ollama.baseUrl", "http://10.0.2.2:11434")))
-        buildConfigField("String", "OLLAMA_MODEL",
-            buildConfigString(petMinLocalProperties.getProperty("petmin.ollama.model", "petmin-educador:latest")))
-
         buildConfigField(
             "String",
             "GROQ_API_KEY",

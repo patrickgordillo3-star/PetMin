@@ -15,10 +15,10 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import com.tecsup.petmin.data.ollama.OllamaChatException
-import com.tecsup.petmin.data.ollama.OllamaChatMessage
-import com.tecsup.petmin.data.ollama.OllamaChatRepository
-import com.tecsup.petmin.data.ollama.OllamaQuizQuestion
+import com.tecsup.petmin.data.education.TutorException
+import com.tecsup.petmin.data.education.TutorMessage
+import com.tecsup.petmin.data.education.TutorRepository
+import com.tecsup.petmin.data.education.QuizQuestion
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LearnViewModelTest {
@@ -86,7 +86,7 @@ class LearnViewModelTest {
     @Test
     fun freeChallengeUsesRepositoryQuestionsAndScoresAnswersInTheApp() = runTest {
         val generated = (0 until 5).map { index ->
-            OllamaQuizQuestion(
+            QuizQuestion(
                 topic = "Tema $index",
                 prompt = "Pregunta generada $index",
                 options = listOf("Opción correcta", "Otra opción", "Una tercera opción"),
@@ -131,7 +131,7 @@ class LearnViewModelTest {
     @Test
     fun newChallengeCancelsThePreviousAnswersPendingAdvance() = runTest {
         val generated = careQuizQuestions.map {
-            OllamaQuizQuestion(it.topic, it.prompt, it.options, it.correctAnswer, it.explanation)
+            QuizQuestion(it.topic, it.prompt, it.options, it.correctAnswer, it.explanation)
         }
         val viewModel = LearnViewModel(FakeChatRepository(response = { "" }, quiz = { generated }))
         viewModel.selectQuizAnswer(viewModel.currentQuizQuestion.correctAnswer)
@@ -151,7 +151,7 @@ class LearnViewModelTest {
     fun preparesRandomQuestionsOnceBeforeOpeningTheNextChallenge() = runTest {
         var generationCalls = 0
         val generated = (0 until 5).map { index ->
-            OllamaQuizQuestion("Tema $index", "Pregunta $index", listOf("A", "B", "C"), 0, "Explicación $index")
+            QuizQuestion("Tema $index", "Pregunta $index", listOf("A", "B", "C"), 0, "Explicación $index")
         }
         val viewModel = LearnViewModel(FakeChatRepository(response = { "" }, quiz = { generationCalls++; generated }))
 
@@ -167,7 +167,7 @@ class LearnViewModelTest {
     fun freeChallengeShowsRepositoryErrorWithoutUsingFallbackQuestions() = runTest {
         val viewModel = LearnViewModel(FakeChatRepository(
             response = { "" },
-            quiz = { throw OllamaChatException("No se pudo preparar el reto.") }
+            quiz = { throw TutorException("No se pudo preparar el reto.") }
         ))
 
         viewModel.startRandomQuiz()
@@ -180,7 +180,7 @@ class LearnViewModelTest {
     @Test
     fun purchasedGameStartsEmptyAndNeverAcceptsAPlaceholderAnswer() = runTest {
         val viewModel = LearnViewModel(FakeChatRepository(response = { "" },
-            quiz = { throw OllamaChatException("No tienes un paquete habilitado.") }), initialQuestions = emptyList())
+            quiz = { throw TutorException("No tienes un paquete habilitado.") }), initialQuestions = emptyList())
         assertTrue(viewModel.uiState.value.quizQuestions.isEmpty())
         viewModel.selectQuizAnswer(0)
         assertFalse(viewModel.uiState.value.quizAnswered)
@@ -200,8 +200,8 @@ class LearnViewModelTest {
         assertEquals("", viewModel.uiState.value.question)
         assertEquals(
             listOf(
-                OllamaChatMessage("user", "¿Cómo cuido su hidratación?"),
-                OllamaChatMessage("assistant", "Ofrece agua limpia cada día.")
+                TutorMessage("user", "¿Cómo cuido su hidratación?"),
+                TutorMessage("assistant", "Ofrece agua limpia cada día.")
             ),
             viewModel.uiState.value.messages
         )
@@ -238,7 +238,7 @@ class LearnViewModelTest {
         var calls = 0
         val viewModel = LearnViewModel(FakeChatRepository(response = {
             calls++
-            if (calls == 1) throw OllamaChatException("No se pudo conectar con Ollama.")
+            if (calls == 1) throw TutorException("No se pudo conectar con el servicio de IA.")
             "Consulta a un adulto si tienes dudas."
         }))
         viewModel.updateQuestion("¿Qué hago si mi mascota parece enferma?")
@@ -257,9 +257,9 @@ class LearnViewModelTest {
 
     private class FakeChatRepository(
         private val response: suspend () -> String,
-        private val quiz: suspend () -> List<OllamaQuizQuestion> = { emptyList() }
-    ) : OllamaChatRepository {
-        override suspend fun sendConversation(messages: List<OllamaChatMessage>): String = response()
-        override suspend fun generateCareQuiz(): List<OllamaQuizQuestion> = quiz()
+        private val quiz: suspend () -> List<QuizQuestion> = { emptyList() }
+    ) : TutorRepository {
+        override suspend fun sendConversation(messages: List<TutorMessage>): String = response()
+        override suspend fun generateCareQuiz(): List<QuizQuestion> = quiz()
     }
 }

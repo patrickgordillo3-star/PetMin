@@ -1,8 +1,8 @@
 package com.tecsup.petmin.data.learn
 
 import com.google.firebase.auth.FirebaseAuth
-import com.tecsup.petmin.data.ollama.OllamaChatException
-import com.tecsup.petmin.data.ollama.OllamaQuizQuestion
+import com.tecsup.petmin.data.education.TutorException
+import com.tecsup.petmin.data.education.QuizQuestion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -24,7 +24,7 @@ class LearnStoreRepository(
         .readTimeout(20, TimeUnit.SECONDS).callTimeout(25, TimeUnit.SECONDS)
         .followRedirects(false).followSslRedirects(false).build()
 ) {
-    suspend fun questions(scope: String = "free", fresh: Boolean = false): List<OllamaQuizQuestion> = withContext(Dispatchers.IO) {
+    suspend fun questions(scope: String = "free", fresh: Boolean = false): List<QuizQuestion> = withContext(Dispatchers.IO) {
         val endpoint = (baseUrl().trimEnd('/') + "/api/v1/mobile/quiz").toHttpUrl().newBuilder()
             .addQueryParameter("scope", scope).addQueryParameter("fresh", fresh.toString()).build()
         suspend fun request(force: Boolean): Pair<Int, String> {
@@ -34,7 +34,7 @@ class LearnStoreRepository(
                 continuation.invokeOnCancellation { call.cancel() }
                 call.enqueue(object : Callback {
                     override fun onFailure(call: Call, e: IOException) {
-                        if (continuation.isActive) continuation.resumeWithException(OllamaChatException("No se pudo conectar con PetMin Learn. Comprueba el servidor y su dirección."))
+                        if (continuation.isActive) continuation.resumeWithException(TutorException("No se pudo conectar con PetMin Learn. Comprueba el servidor y su dirección."))
                     }
                     override fun onResponse(call: Call, response: Response) {
                         response.use {
@@ -46,7 +46,7 @@ class LearnStoreRepository(
                                 val result = response.code to source.readUtf8()
                                 if (continuation.isActive) continuation.resume(result)
                             } catch (e: Exception) {
-                                if (continuation.isActive) continuation.resumeWithException(OllamaChatException("PetMin Learn devolvió una respuesta que no se pudo leer."))
+                                if (continuation.isActive) continuation.resumeWithException(TutorException("PetMin Learn devolvió una respuesta que no se pudo leer."))
                             }
                         }
                     }
@@ -57,16 +57,16 @@ class LearnStoreRepository(
         if (result.first == 401) result = request(true)
         when (result.first) {
             200 -> parseQuestions(result.second)
-            401 -> throw OllamaChatException("La sesión no fue aceptada por PetMin Learn. Vuelve a iniciar sesión con la misma cuenta.")
-            403 -> throw OllamaChatException("Tu cuenta aún no tiene un paquete habilitado. Completa una compra de prueba en PetMin Learn con el mismo correo y vuelve a intentarlo.")
-            409 -> throw OllamaChatException("No hay cinco preguntas nuevas disponibles. Termina tus retos pendientes o consulta tus preguntas usadas y los paquetes en PetMin Learn.")
-            503 -> throw OllamaChatException("El banco gratuito aún no tiene 45 preguntas aprobadas disponibles. Consulta al administrador de PetMin Learn.")
-            else -> throw OllamaChatException("PetMin Learn no pudo preparar el juego. Comprueba que el servidor esté actualizado y en modo de prueba.")
+            401 -> throw TutorException("La sesión no fue aceptada por PetMin Learn. Vuelve a iniciar sesión con la misma cuenta.")
+            403 -> throw TutorException("Tu cuenta aún no tiene un paquete habilitado. Completa una compra de prueba en PetMin Learn con el mismo correo y vuelve a intentarlo.")
+            409 -> throw TutorException("No hay cinco preguntas nuevas disponibles. Termina tus retos pendientes o consulta tus preguntas usadas y los paquetes en PetMin Learn.")
+            503 -> throw TutorException("El banco gratuito aún no tiene 45 preguntas aprobadas disponibles. Consulta al administrador de PetMin Learn.")
+            else -> throw TutorException("PetMin Learn no pudo preparar el juego. Comprueba que el servidor esté actualizado y en modo de prueba.")
         }
     }
 
-    suspend fun recordAnswer(question: OllamaQuizQuestion, selected: Int): Unit = withContext(Dispatchers.IO) {
-        val attempt = question.learnAttemptId ?: throw OllamaChatException("Actualiza el servidor para registrar las preguntas usadas.")
+    suspend fun recordAnswer(question: QuizQuestion, selected: Int): Unit = withContext(Dispatchers.IO) {
+        val attempt = question.learnAttemptId ?: throw TutorException("Actualiza el servidor para registrar las preguntas usadas.")
         val body = JSONObject().put("attemptId", attempt).put("questionId", checkNotNull(question.learnQuestionId))
             .put("selectedAnswer", selected).toString()
         suspend fun request(force: Boolean): Pair<Int, String> {
@@ -77,7 +77,7 @@ class LearnStoreRepository(
                 continuation.invokeOnCancellation { call.cancel() }
                 call.enqueue(object : Callback {
                     override fun onFailure(call: Call, e: IOException) {
-                        if (continuation.isActive) continuation.resumeWithException(OllamaChatException("No se pudo guardar la respuesta. Revisa Internet y reintenta; no se avanzó de pregunta."))
+                        if (continuation.isActive) continuation.resumeWithException(TutorException("No se pudo guardar la respuesta. Revisa Internet y reintenta; no se avanzó de pregunta."))
                     }
                     override fun onResponse(call: Call, response: Response) {
                         response.use {
@@ -87,7 +87,7 @@ class LearnStoreRepository(
                                 val result = it.code to source.readUtf8()
                                 if (continuation.isActive) continuation.resume(result)
                             } catch (_: Exception) {
-                                if (continuation.isActive) continuation.resumeWithException(OllamaChatException("No se pudo leer la confirmación de la respuesta."))
+                                if (continuation.isActive) continuation.resumeWithException(TutorException("No se pudo leer la confirmación de la respuesta."))
                             }
                         }
                     }
@@ -96,14 +96,14 @@ class LearnStoreRepository(
         }
         var result = request(false)
         if (result.first == 401) result = request(true)
-        if (result.first != 200) throw OllamaChatException(if (result.first == 409) "El reto fue reemplazado o la pregunta ya se usó en otro reto. Abre un nuevo reto libre." else "No se pudo guardar la respuesta en PetMin Learn. Reintenta con la misma cuenta.")
+        if (result.first != 200) throw TutorException(if (result.first == 409) "El reto fue reemplazado o la pregunta ya se usó en otro reto. Abre un nuevo reto libre." else "No se pudo guardar la respuesta en PetMin Learn. Reintenta con la misma cuenta.")
         try {
             val receipt = JSONObject(result.second)
             require(receipt.getString("status") == "USADA" && receipt.getBoolean("correct") == (selected == question.correctAnswer))
-        } catch (_: Exception) { throw OllamaChatException("La confirmación no coincide con la pregunta. Actualiza PetMin Learn.") }
+        } catch (_: Exception) { throw TutorException("La confirmación no coincide con la pregunta. Actualiza PetMin Learn.") }
     }
 
-    internal fun parseQuestions(body: String): List<OllamaQuizQuestion> {
+    internal fun parseQuestions(body: String): List<QuizQuestion> {
         try {
             val values = JSONArray(body)
             require(values.length() == 5)
@@ -116,7 +116,7 @@ class LearnStoreRepository(
                 require(correct in choices.indices && choices.distinct().size == choices.size && choices.all { it.isNotBlank() && it.length <= 4_000 })
                 val attempt = value.optString("attemptId").takeIf { it.isNotBlank() }
                 if (attempt != null) require(java.util.UUID.fromString(attempt).toString() == attempt && value.getLong("id") > 0)
-                val question = OllamaQuizQuestion(value.getString("topic"), value.getString("prompt"), choices, correct, value.getString("explanation"),
+                val question = QuizQuestion(value.getString("topic"), value.getString("prompt"), choices, correct, value.getString("explanation"),
                     attempt, if (attempt != null) value.getLong("id") else null, value.optBoolean("answeredCorrectly", false))
                 require(listOf(question.topic, question.prompt, question.explanation).all { it.isNotBlank() && it.length <= 4_000 })
                 question
@@ -126,7 +126,7 @@ class LearnStoreRepository(
             require(tracked.isEmpty() || (tracked.size == 5 && tracked.map { it.learnAttemptId }.distinct().size == 1 &&
                 tracked.map { it.learnQuestionId }.distinct().size == 5 && tracked.zipWithNext().all { (a, b) -> a.correctAnswer != b.correctAnswer }))
             return questions
-        } catch (_: Exception) { throw OllamaChatException("El paquete no contiene cinco preguntas válidas. Revisa su contenido en PetMin Learn.") }
+        } catch (_: Exception) { throw TutorException("El paquete no contiene cinco preguntas válidas. Revisa su contenido en PetMin Learn.") }
     }
 
     suspend fun claimFreeOpening(attemptId: String): Boolean = withContext(Dispatchers.IO) {
@@ -139,7 +139,7 @@ class LearnStoreRepository(
             client.newCall(request).execute().use { response ->
                 if (response.code == 401 && !refreshed) { refreshed = true }
                 else {
-                    if (response.code != 200) throw OllamaChatException("No se pudo reservar la apertura de este reto en PetMin Learn.")
+                    if (response.code != 200) throw TutorException("No se pudo reservar la apertura de este reto en PetMin Learn.")
                     val source = checkNotNull(response.body).source()
                     require(!source.request(131_073))
                     return@withContext JSONObject(source.readUtf8()).getBoolean("claimed")
@@ -153,14 +153,14 @@ class LearnStoreRepository(
 private suspend fun firebaseToken(force: Boolean): String = suspendCancellableCoroutine { continuation ->
     val user = FirebaseAuth.getInstance().currentUser
     if (user == null) {
-        continuation.resumeWithException(OllamaChatException("Inicia sesión para acceder a tus paquetes."))
+        continuation.resumeWithException(TutorException("Inicia sesión para acceder a tus paquetes."))
     } else user.getIdToken(force).addOnSuccessListener { result ->
         val token = result.token
         if (continuation.isActive) {
             if (!token.isNullOrBlank() && FirebaseAuth.getInstance().currentUser?.uid == user.uid) continuation.resume(token)
-            else continuation.resumeWithException(OllamaChatException("La sesión cambió. Vuelve a abrir el juego."))
+            else continuation.resumeWithException(TutorException("La sesión cambió. Vuelve a abrir el juego."))
         }
     }.addOnFailureListener {
-        if (continuation.isActive) continuation.resumeWithException(OllamaChatException("No se pudo validar la sesión. Comprueba Internet e inténtalo otra vez."))
+        if (continuation.isActive) continuation.resumeWithException(TutorException("No se pudo validar la sesión. Comprueba Internet e inténtalo otra vez."))
     }.addOnCanceledListener { continuation.cancel() }
 }

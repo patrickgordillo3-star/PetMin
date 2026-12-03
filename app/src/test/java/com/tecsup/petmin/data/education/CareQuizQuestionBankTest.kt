@@ -1,4 +1,4 @@
-package com.tecsup.petmin.data.ollama
+package com.tecsup.petmin.data.education
 
 import kotlin.random.Random
 import org.junit.Assert.assertEquals

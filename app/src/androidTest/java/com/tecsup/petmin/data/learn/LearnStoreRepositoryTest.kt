@@ -1,6 +1,6 @@
 package com.tecsup.petmin.data.learn
 
-import com.tecsup.petmin.data.ollama.OllamaChatException
+import com.tecsup.petmin.data.education.TutorException
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -71,7 +71,7 @@ class LearnStoreRepositoryTest {
         MockWebServer().use { server ->
             server.start(); server.enqueue(MockResponse.Builder().code(403).build())
             try { LearnStoreRepository({ server.url("/").toString() }, { "test-token" }).questions(); fail("No entitlement") }
-            catch (e: OllamaChatException) { assertTrue(e.userMessage.contains("paquete")) }
+            catch (e: TutorException) { assertTrue(e.userMessage.contains("paquete")) }
         }
     }
 }

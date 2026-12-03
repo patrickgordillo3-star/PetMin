@@ -1,4 +1,4 @@
-package com.tecsup.petmin.data.ollama
+package com.tecsup.petmin.data.education
 
 import com.tecsup.petmin.BuildConfig
 import kotlinx.coroutines.Dispatchers
@@ -22,51 +22,38 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-data class OllamaChatMessage(val role: String, val content: String)
+data class TutorMessage(val role: String, val content: String)
 
-interface OllamaChatApi {
-    suspend fun chat(messages: List<OllamaChatMessage>): String
+interface TutorChatApi {
+    suspend fun chat(messages: List<TutorMessage>): String
 
-    suspend fun chatJson(messages: List<OllamaChatMessage>): String = chat(messages)
+    suspend fun chatJson(messages: List<TutorMessage>): String = chat(messages)
 
-    suspend fun chatJson(messages: List<OllamaChatMessage>, schema: JSONObject): String = chatJson(messages)
+    suspend fun chatJson(messages: List<TutorMessage>, schema: JSONObject): String = chatJson(messages)
 }
 
-class OllamaChatException(
+class TutorException(
     val userMessage: String,
     cause: Throwable? = null
 ) : Exception(userMessage, cause)
 
 class SmartPetMinChatApi(
     private val geminiApiKey: String = BuildConfig.GEMINI_API_KEY,
-    private val geminiModel: String = BuildConfig.GEMINI_MODEL,
-    ollamaBaseUrl: String = OllamaConfig.baseUrl,
-    ollamaModel: String = OllamaConfig.model,
-    ollamaBaseUrlProvider: (() -> String)? = null
-) : OllamaChatApi {
-    private val geminiApi = GeminiChatApi(apiKey = geminiApiKey, model = geminiModel)
-    private val ollamaApi = OkHttpOllamaChatApi(
-        baseUrl = ollamaBaseUrl,
-        model = ollamaModel,
-        baseUrlProvider = ollamaBaseUrlProvider
-    )
-
-    private val groqApi = GroqChatApi()
-
-    private fun activeApi(): OllamaChatApi = when {
+    geminiModel: String = BuildConfig.GEMINI_MODEL,
+    private val groqApiKey: String = BuildConfig.GROQ_API_KEY,
+    groqModel: String = BuildConfig.GROQ_MODEL,
+    private val geminiApi: TutorChatApi = GeminiChatApi(apiKey = geminiApiKey, model = geminiModel),
+    private val groqApi: TutorChatApi = GroqChatApi(apiKey = groqApiKey, model = groqModel)
+) : TutorChatApi {
+    private fun activeApi(): TutorChatApi = when {
         geminiApiKey.isNotBlank() -> geminiApi
-        BuildConfig.GROQ_API_KEY.isNotBlank() -> groqApi
-        else -> ollamaApi
+        groqApiKey.isNotBlank() -> groqApi
+        else -> throw TutorException("Pet IA necesita una API configurada de Gemini o Groq. Pide a una persona adulta que revise la configuración de la app.")
     }
 
-    override suspend fun chat(messages: List<OllamaChatMessage>): String =
-        activeApi().chat(messages)
-
-    override suspend fun chatJson(messages: List<OllamaChatMessage>): String =
-        activeApi().chatJson(messages)
-
-    override suspend fun chatJson(messages: List<OllamaChatMessage>, schema: JSONObject): String =
-        activeApi().chatJson(messages, schema)
+    override suspend fun chat(messages: List<TutorMessage>): String = activeApi().chat(messages)
+    override suspend fun chatJson(messages: List<TutorMessage>): String = activeApi().chatJson(messages)
+    override suspend fun chatJson(messages: List<TutorMessage>, schema: JSONObject): String = activeApi().chatJson(messages, schema)
 }
 
 class GeminiChatApi(
@@ -77,25 +64,25 @@ class GeminiChatApi(
         .readTimeout(45, TimeUnit.SECONDS)
         .callTimeout(45, TimeUnit.SECONDS)
         .build()
-) : OllamaChatApi {
+) : TutorChatApi {
 
     @Volatile
     private var resolvedModel: String? = null
 
-    override suspend fun chat(messages: List<OllamaChatMessage>): String =
+    override suspend fun chat(messages: List<TutorMessage>): String =
         request(messages, jsonMode = false)
 
-    override suspend fun chatJson(messages: List<OllamaChatMessage>): String =
+    override suspend fun chatJson(messages: List<TutorMessage>): String =
         request(messages, jsonMode = true)
 
-    override suspend fun chatJson(messages: List<OllamaChatMessage>, schema: JSONObject): String =
+    override suspend fun chatJson(messages: List<TutorMessage>, schema: JSONObject): String =
         request(messages, jsonMode = true)
 
-    private suspend fun request(messages: List<OllamaChatMessage>, jsonMode: Boolean): String =
+    private suspend fun request(messages: List<TutorMessage>, jsonMode: Boolean): String =
         withContext(Dispatchers.IO) {
             val cleanKey = apiKey.trim()
             if (cleanKey.isBlank()) {
-                throw OllamaChatException("Falta configurar GEMINI_API_KEY en local.properties.")
+                throw TutorException("Falta configurar GEMINI_API_KEY en local.properties.")
             }
 
             val systemPrompt = messages
@@ -120,7 +107,7 @@ class GeminiChatApi(
             }
 
             if (contents.length() == 0) {
-                throw OllamaChatException("Escribe una pregunta antes de enviarla.")
+                throw TutorException("Escribe una pregunta antes de enviarla.")
             }
 
             val generationConfig = JSONObject()
@@ -162,7 +149,7 @@ class GeminiChatApi(
 
                 val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/$candidateModel:generateContent"
                     .toHttpUrlOrNull()
-                    ?: throw OllamaChatException("El modelo de Gemini configurado no es válido.")
+                    ?: throw TutorException("El modelo de Gemini configurado no es válido.")
 
                 val requestBody = payload.toString()
                     .toRequestBody("application/json; charset=utf-8".toMediaType())
@@ -208,18 +195,18 @@ class GeminiChatApi(
                             400, 401, 403 -> "Clave de Gemini inválida o sin permisos (${response.code}).${apiDetail.take(120)}"
                             else -> "Gemini respondió con un error (${response.code}). Inténtalo de nuevo."
                         }
-                        throw OllamaChatException(userMsg.trim())
+                        throw TutorException(userMsg.trim())
                     }
 
                     if (body.isNullOrBlank()) {
-                        throw OllamaChatException("Gemini devolvió una respuesta vacía. Inténtalo de nuevo.")
+                        throw TutorException("Gemini devolvió una respuesta vacía. Inténtalo de nuevo.")
                     }
 
                     try {
                         val candidates = JSONObject(body).optJSONArray("candidates")
-                            ?: throw OllamaChatException("Gemini no devolvió candidatos de respuesta.")
+                            ?: throw TutorException("Gemini no devolvió candidatos de respuesta.")
                         if (candidates.length() == 0) {
-                            throw OllamaChatException("Gemini no pudo responder esa consulta. Intenta reformularla.")
+                            throw TutorException("Gemini no pudo responder esa consulta. Intenta reformularla.")
                         }
                         val parts = candidates.getJSONObject(0)
                             .getJSONObject("content")
@@ -234,16 +221,16 @@ class GeminiChatApi(
                             resolvedModel = candidateModel
                             return@withContext answer
                         }
-                        throw OllamaChatException("Gemini devolvió una respuesta vacía. Inténtalo de nuevo.")
+                        throw TutorException("Gemini devolvió una respuesta vacía. Inténtalo de nuevo.")
                     } catch (exception: JSONException) {
-                        throw OllamaChatException("No se pudo interpretar la respuesta de Gemini.", exception)
+                        throw TutorException("No se pudo interpretar la respuesta de Gemini.", exception)
                     }
-                } catch (exception: OllamaChatException) {
+                } catch (exception: TutorException) {
                     throw exception
                 } catch (exception: InterruptedIOException) {
-                    throw OllamaChatException("Gemini tardó demasiado en responder. Inténtalo de nuevo.", exception)
+                    throw TutorException("Gemini tardó demasiado en responder. Inténtalo de nuevo.", exception)
                 } catch (exception: IOException) {
-                    throw OllamaChatException("Sin conexión a internet para consultar a Gemini. Verifica tu red.", exception)
+                    throw TutorException("Sin conexión a internet para consultar a Gemini. Verifica tu red.", exception)
                 }
             }
 
@@ -252,7 +239,7 @@ class GeminiChatApi(
                 429 -> "Límite temporal de consultas alcanzado. Inténtalo en unos segundos."
                 else -> "No se encontró un modelo de texto compatible en Gemini. ${lastErrorDetail.take(120)}"
             }
-            throw OllamaChatException(finalMessage.trim())
+            throw TutorException(finalMessage.trim())
         }
 
     private fun isTextChatModel(modelName: String): Boolean {
@@ -307,87 +294,6 @@ class GeminiChatApi(
     }
 }
 
-class OkHttpOllamaChatApi(
-    private val baseUrl: String = OllamaConfig.baseUrl,
-    private val model: String = OllamaConfig.model,
-    private val client: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(5, TimeUnit.SECONDS)
-        .readTimeout(120, TimeUnit.SECONDS)
-        .callTimeout(120, TimeUnit.SECONDS)
-        .build(),
-    private val baseUrlProvider: (() -> String)? = null
-) : OllamaChatApi {
-    override suspend fun chat(messages: List<OllamaChatMessage>): String = request(messages)
-
-    override suspend fun chatJson(messages: List<OllamaChatMessage>): String = request(messages, jsonFormat = "json")
-
-    override suspend fun chatJson(messages: List<OllamaChatMessage>, schema: JSONObject): String = request(messages, jsonFormat = schema)
-
-    private suspend fun request(messages: List<OllamaChatMessage>, jsonFormat: Any? = null): String = withContext(Dispatchers.IO) {
-        val configuredBaseUrl = baseUrlProvider?.invoke() ?: baseUrl
-        val endpoint = (configuredBaseUrl.trim().trimEnd('/') + "/api/chat").toHttpUrlOrNull()
-            ?: throw OllamaChatException("La dirección de Ollama no es válida.")
-        val payload = JSONObject()
-            .put("model", model)
-            .put("stream", false)
-            .put("options", JSONObject()
-                .put("temperature", if (jsonFormat != null) 0.1 else 0.4)
-                .put("num_predict", if (jsonFormat != null) 1400 else 160))
-            .put("messages", JSONArray().apply {
-                messages.forEach { message ->
-                    put(JSONObject().put("role", message.role).put("content", message.content))
-                }
-            })
-        if (jsonFormat != null) payload.put("format", jsonFormat)
-        val requestBody = payload.toString()
-            .toRequestBody("application/json; charset=utf-8".toMediaType())
-        val request = Request.Builder().url(endpoint).post(requestBody).build()
-
-        try {
-            val response = client.newCall(request).awaitBody()
-            val body = response.body
-            if (!response.isSuccessful) {
-                val message = if (response.code == 404) {
-                    "Ollama no encontró el modelo configurado. Verifica que $model esté instalado."
-                } else {
-                    "Ollama respondió con un error HTTP (${response.code}). Inténtalo de nuevo."
-                }
-                throw OllamaChatException(message)
-            }
-            if (body.isNullOrBlank()) {
-                throw OllamaChatException("Ollama devolvió una respuesta vacía. Inténtalo de nuevo.")
-            }
-            try {
-                val message = JSONObject(body).getJSONObject("message")
-                if (message.opt("role") != "assistant") {
-                    throw OllamaChatException("Ollama devolvió una respuesta con un rol inválido. Inténtalo de nuevo.")
-                }
-                val content = message.get("content")
-                if (content !is String) {
-                    throw OllamaChatException("Ollama devolvió una respuesta con un formato no válido.")
-                }
-                content.trim()
-                    .takeIf(String::isNotEmpty)
-                    ?: throw OllamaChatException("Ollama devolvió una respuesta vacía. Inténtalo de nuevo.")
-            } catch (exception: JSONException) {
-                throw OllamaChatException("No se pudo interpretar la respuesta de Ollama.", exception)
-            }
-        } catch (exception: OllamaChatException) {
-            throw exception
-        } catch (exception: InterruptedIOException) {
-            throw OllamaChatException(
-                "Ollama tardó demasiado en responder. Comprueba que el modelo esté activo e inténtalo de nuevo.",
-                exception
-            )
-        } catch (exception: IOException) {
-            throw OllamaChatException(
-                "No se pudo conectar con Ollama. Verifica que ambos equipos estén en la misma Wi-Fi, configura la IP de la computadora con el engranaje del chat y permite conexiones de red local en Ollama.",
-                exception
-            )
-        }
-    }
-}
-
 class GroqChatApi(
     private val apiKey: String = BuildConfig.GROQ_API_KEY,
     private val model: String = BuildConfig.GROQ_MODEL,
@@ -397,34 +303,34 @@ class GroqChatApi(
         .readTimeout(35, TimeUnit.SECONDS)
         .callTimeout(35, TimeUnit.SECONDS)
         .build()
-) : OllamaChatApi {
+) : TutorChatApi {
 
     @Volatile
     private var resolvedModel: String? = null
 
-    override suspend fun chat(messages: List<OllamaChatMessage>): String =
+    override suspend fun chat(messages: List<TutorMessage>): String =
         request(messages, jsonMode = false)
 
-    override suspend fun chatJson(messages: List<OllamaChatMessage>): String =
+    override suspend fun chatJson(messages: List<TutorMessage>): String =
         request(messages, jsonMode = true)
 
-    override suspend fun chatJson(messages: List<OllamaChatMessage>, schema: JSONObject): String =
+    override suspend fun chatJson(messages: List<TutorMessage>, schema: JSONObject): String =
         request(messages, jsonMode = true)
 
-    private suspend fun request(messages: List<OllamaChatMessage>, jsonMode: Boolean): String =
+    private suspend fun request(messages: List<TutorMessage>, jsonMode: Boolean): String =
         withContext(Dispatchers.IO) {
             val cleanKey = apiKey.trim()
             if (cleanKey.isBlank()) {
-                throw OllamaChatException("Falta configurar GROQ_API_KEY en local.properties.")
+                throw TutorException("Falta configurar GROQ_API_KEY en local.properties.")
             }
 
             val validMessages = messages.filter { it.content.isNotBlank() }
             if (validMessages.none { it.role != "system" }) {
-                throw OllamaChatException("Escribe una pregunta antes de enviarla.")
+                throw TutorException("Escribe una pregunta antes de enviarla.")
             }
 
             val endpoint = baseUrl.toHttpUrlOrNull()
-                ?: throw OllamaChatException("La URL del servicio de IA no es válida.")
+                ?: throw TutorException("La URL del servicio de IA no es válida.")
 
             val jsonMessages = JSONArray()
             if (jsonMode && validMessages.none { it.content.contains("json", ignoreCase = true) }) {
@@ -505,18 +411,18 @@ class GroqChatApi(
                             400 -> "La solicitud no fue aceptada por el servicio de IA (400)."
                             else -> "El servicio de IA no respondió correctamente (${response.code}). Inténtalo de nuevo."
                         }
-                        throw OllamaChatException(userMsg)
+                        throw TutorException(userMsg)
                     }
 
                     if (body.isNullOrBlank()) {
-                        throw OllamaChatException("El tutor no devolvió una respuesta. Inténtalo de nuevo.")
+                        throw TutorException("El tutor no devolvió una respuesta. Inténtalo de nuevo.")
                     }
 
                     try {
                         val choices = JSONObject(body).optJSONArray("choices")
-                            ?: throw OllamaChatException("No se recibió respuesta del tutor. Inténtalo de nuevo.")
+                            ?: throw TutorException("No se recibió respuesta del tutor. Inténtalo de nuevo.")
                         if (choices.length() == 0) {
-                            throw OllamaChatException("No pude responder esa consulta. Intenta preguntarlo de otra forma.")
+                            throw TutorException("No pude responder esa consulta. Intenta preguntarlo de otra forma.")
                         }
                         val rawAnswer = choices.getJSONObject(0)
                             .getJSONObject("message")
@@ -528,16 +434,16 @@ class GroqChatApi(
                             resolvedModel = candidateModel
                             return@withContext cleanAnswer
                         }
-                        throw OllamaChatException("El tutor devolvió una respuesta vacía. Inténtalo de nuevo.")
+                        throw TutorException("El tutor devolvió una respuesta vacía. Inténtalo de nuevo.")
                     } catch (exception: JSONException) {
-                        throw OllamaChatException("No se pudo procesar la respuesta del tutor.", exception)
+                        throw TutorException("No se pudo procesar la respuesta del tutor.", exception)
                     }
-                } catch (exception: OllamaChatException) {
+                } catch (exception: TutorException) {
                     throw exception
                 } catch (exception: InterruptedIOException) {
-                    throw OllamaChatException("El tutor tardó demasiado en responder. Inténtalo de nuevo.", exception)
+                    throw TutorException("El tutor tardó demasiado en responder. Inténtalo de nuevo.", exception)
                 } catch (exception: IOException) {
-                    throw OllamaChatException("Sin conexión a internet. Verifica tu red e inténtalo de nuevo.", exception)
+                    throw TutorException("Sin conexión a internet. Verifica tu red e inténtalo de nuevo.", exception)
                 }
             }
 
@@ -546,7 +452,7 @@ class GroqChatApi(
                 500, 502, 503, 504 -> "El servicio de IA está ocupado en este momento. Toca Reintentar en unos segundos."
                 else -> "No se pudo conectar con Groq (código $lastTransientCode). Verifica que tu Wi-Fi o datos tengan acceso a internet."
             }
-            throw OllamaChatException(finalMessage)
+            throw TutorException(finalMessage)
         }
 
     private fun discoverGroqModels(cleanKey: String): List<String> {
@@ -602,7 +508,7 @@ private suspend fun Call.awaitBody(): ChatHttpResponse = suspendCancellableCorou
                     val body = it.body.source().let { source ->
                         val limit = 512L * 1024
                         source.request(limit + 1)
-                        if (source.buffer.size > limit) throw OllamaChatException("La respuesta fue demasiado grande. Inténtalo de nuevo.")
+                        if (source.buffer.size > limit) throw TutorException("La respuesta fue demasiado grande. Inténtalo de nuevo.")
                         source.readUtf8()
                     }
                     ChatHttpResponse(it.code, body)

@@ -8,13 +8,13 @@ import com.tecsup.petmin.data.FeedingReminderScheduler
 import com.tecsup.petmin.data.MealServoRepository
 import com.tecsup.petmin.data.dispenser.DispenserConfigRepository
 import com.tecsup.petmin.data.esp32.Esp32ConnectionRepository
-import com.tecsup.petmin.data.ollama.OllamaChatRepository
+import com.tecsup.petmin.data.education.TutorRepository
 
 class PetMinViewModelFactory(
     private val repository: PetMinRepository,
     private val feedingMissionRepository: FeedingMissionRepository,
     private val feedingReminderScheduler: FeedingReminderScheduler,
-    private val ollamaChatRepository: OllamaChatRepository,
+    private val tutorRepository: TutorRepository,
     private val dispenserConfigRepository: DispenserConfigRepository,
     private val esp32ConnectionRepository: Esp32ConnectionRepository,
     private val mealServoRepository: MealServoRepository? = null
@@ -23,7 +23,7 @@ class PetMinViewModelFactory(
     override fun <T : ViewModel> create(modelClass: Class<T>): T = when {
         modelClass.isAssignableFrom(PetProfileViewModel::class.java) -> PetProfileViewModel(repository) as T
         modelClass.isAssignableFrom(FeedingViewModel::class.java) -> FeedingViewModel(repository, feedingReminderScheduler, feedingMissionRepository) as T
-        modelClass.isAssignableFrom(LearnViewModel::class.java) -> LearnViewModel(ollamaChatRepository, feedingMissionRepository, mealServoRepository, initialQuestions = emptyList()) as T
+        modelClass.isAssignableFrom(LearnViewModel::class.java) -> LearnViewModel(tutorRepository, feedingMissionRepository, mealServoRepository, initialQuestions = emptyList()) as T
         modelClass.isAssignableFrom(DispenserViewModel::class.java) -> DispenserViewModel(dispenserConfigRepository, esp32ConnectionRepository) as T
         else -> error("Unknown ViewModel class: ${modelClass.name}")
     }

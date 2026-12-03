@@ -3,9 +3,9 @@ package com.tecsup.petmin.viewmodel
 import com.tecsup.petmin.data.FeedingMissionRepository
 import com.tecsup.petmin.data.FeedingOccurrenceDao
 import com.tecsup.petmin.data.FeedingOccurrenceEntity
-import com.tecsup.petmin.data.ollama.OllamaChatMessage
-import com.tecsup.petmin.data.ollama.OllamaChatRepository
-import com.tecsup.petmin.data.ollama.OllamaQuizQuestion
+import com.tecsup.petmin.data.education.TutorMessage
+import com.tecsup.petmin.data.education.TutorRepository
+import com.tecsup.petmin.data.education.QuizQuestion
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -128,10 +128,10 @@ class LearnMissionAdvanceTest {
     }
 
     private fun startMission(dao: MissionDao): LearnViewModel {
-        val repository = object : OllamaChatRepository {
-            override suspend fun sendConversation(messages: List<OllamaChatMessage>) = error("No chat needed")
+        val repository = object : TutorRepository {
+            override suspend fun sendConversation(messages: List<TutorMessage>) = error("No chat needed")
             override suspend fun generateCareQuiz() = careQuizQuestions.map {
-                OllamaQuizQuestion(it.topic, it.prompt, it.options, it.correctAnswer, it.explanation)
+                QuizQuestion(it.topic, it.prompt, it.options, it.correctAnswer, it.explanation)
             }
         }
         return LearnViewModel(repository, FeedingMissionRepository(dao)).apply {

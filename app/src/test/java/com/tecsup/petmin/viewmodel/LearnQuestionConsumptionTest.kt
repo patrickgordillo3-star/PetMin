@@ -2,7 +2,7 @@ package com.tecsup.petmin.viewmodel
 
 import androidx.lifecycle.ViewModelStore
 import com.tecsup.petmin.data.MissionQuestions
-import com.tecsup.petmin.data.ollama.*
+import com.tecsup.petmin.data.education.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.test.*
 import org.junit.*
@@ -75,21 +75,21 @@ class LearnQuestionConsumptionTest {
         assertEquals(questions, MissionQuestions.decode(MissionQuestions.encode(questions)))
     }
 
-    private class Source : OllamaChatRepository {
-        val questions = List(5) { index -> OllamaQuizQuestion("Tema", "Pregunta de prueba $index", listOf("Correcta", "B", "C", "D"), 0,
+    private class Source : TutorRepository {
+        val questions = List(5) { index -> QuizQuestion("Tema", "Pregunta de prueba $index", listOf("Correcta", "B", "C", "D"), 0,
             "Explicación de prueba", "a13665b3-b9f0-40a8-a2d8-761107cb79f7", index + 1L) }
         var gate: CompletableDeferred<Unit>? = null
         var failOnce = false
         var generations = 0
         var calls = 0
         val used = mutableSetOf<Long>()
-        override suspend fun sendConversation(messages: List<OllamaChatMessage>) = ""
-        override suspend fun generateCareQuiz(): List<OllamaQuizQuestion> { generations++; return questions }
-        override suspend fun recordQuizAnswer(question: OllamaQuizQuestion, selectedAnswer: Int) {
+        override suspend fun sendConversation(messages: List<TutorMessage>) = ""
+        override suspend fun generateCareQuiz(): List<QuizQuestion> { generations++; return questions }
+        override suspend fun recordQuizAnswer(question: QuizQuestion, selectedAnswer: Int) {
             calls++
             gate?.await()
             used.add(checkNotNull(question.learnQuestionId))
-            if (failOnce) { failOnce = false; throw OllamaChatException("Sin confirmación de prueba") }
+            if (failOnce) { failOnce = false; throw TutorException("Sin confirmación de prueba") }
         }
     }
 }

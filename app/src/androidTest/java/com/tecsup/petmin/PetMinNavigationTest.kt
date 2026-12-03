@@ -16,13 +16,11 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import android.graphics.Bitmap
 import java.io.File
 import org.junit.Rule
-import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.Assert.assertTrue
 
 class PetMinNavigationTest {
-    private var previousServerUrl: String? = null
     @get:Rule
     val composeRule = createAndroidComposeRule<MainActivity>()
 
@@ -30,18 +28,9 @@ class PetMinNavigationTest {
     fun waitForWelcomeToFinish() {
         org.junit.Assume.assumeTrue("Las pruebas de navegación requieren una cuenta de prueba ya autenticada.",
             runCatching { com.google.firebase.auth.FirebaseAuth.getInstance().currentUser != null }.getOrDefault(false))
-        previousServerUrl = composeRule.activity.getSharedPreferences("petmin_ollama", android.content.Context.MODE_PRIVATE)
-            .getString("base_url", null)
         composeRule.waitUntil(timeoutMillis = 10_000) {
             composeRule.onAllNodesWithText("¡Hola, cuidador!").fetchSemanticsNodes().isNotEmpty()
         }
-    }
-
-    @After
-    fun restoreServerAddress() {
-        val editor = composeRule.activity.getSharedPreferences("petmin_ollama", android.content.Context.MODE_PRIVATE).edit()
-        previousServerUrl?.let { editor.putString("base_url", it) } ?: editor.remove("base_url")
-        editor.commit()
     }
 
     @Test
@@ -72,19 +61,6 @@ class PetMinNavigationTest {
         composeRule.onNodeWithText("Agua fresca").performScrollTo().assertIsDisplayed()
         assertTrue(composeRule.onAllNodesWithText("Un hogar lleno de cuidados").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithText("El dispensador").fetchSemanticsNodes().isEmpty())
-    }
-
-    @Test
-    fun chatCanSaveALanOllamaAddress() {
-        composeRule.onNodeWithTag("tabLearn").performClick()
-        composeRule.onNodeWithContentDescription("Configurar Ollama").performClick()
-        composeRule.onNodeWithTag("ollamaServerUrl")
-            .performTextReplacement("http://192.168.1.23:11434")
-        composeRule.onNodeWithText("Guardar").performClick()
-
-        composeRule.onNodeWithContentDescription("Configurar Ollama").performClick()
-        composeRule.onNodeWithTag("ollamaServerUrl").assertIsDisplayed()
-        composeRule.onNodeWithText("Cancelar").performClick()
     }
 
     @Test
@@ -150,7 +126,7 @@ class PetMinNavigationTest {
         val server = mockwebserver3.MockWebServer()
         server.start()
         val fixture = org.json.JSONArray().apply {
-            com.tecsup.petmin.data.ollama.CareQuizQuestionBank.questions.take(5).forEach { question ->
+            com.tecsup.petmin.data.education.CareQuizQuestionBank.questions.take(5).forEach { question ->
                 put(org.json.JSONObject().put("topic", question.topic).put("prompt", question.prompt)
                     .put("options", org.json.JSONArray(question.options + "Alternativa de prueba"))
                     .put("correctAnswer", question.correctAnswer).put("explanation", question.explanation))
@@ -163,7 +139,7 @@ class PetMinNavigationTest {
         composeRule.waitUntil(timeoutMillis = 10_000) {
             composeRule.onAllNodesWithText("Pregunta 1 de 5").fetchSemanticsNodes().isNotEmpty()
         }
-        val question = com.tecsup.petmin.data.ollama.CareQuizQuestionBank.questions.first {
+        val question = com.tecsup.petmin.data.education.CareQuizQuestionBank.questions.first {
             composeRule.onAllNodesWithText(it.prompt).fetchSemanticsNodes().isNotEmpty()
         }
         val option = question.options[question.correctAnswer]
@@ -181,17 +157,6 @@ class PetMinNavigationTest {
             com.tecsup.petmin.data.learn.LearnStoreConfig.save(appContext, previousLearnUrl)
             server.close()
         }
-    }
-
-    @Test
-    fun emulatorPresetIsSavedOnlyAfterConfirmation() {
-        composeRule.onNodeWithTag("tabLearn").performClick()
-        composeRule.onNodeWithContentDescription("Configurar Ollama").performClick()
-        composeRule.onNodeWithTag("ollamaEmulatorPreset").performClick()
-        composeRule.onNodeWithText("Guardar").performClick()
-        composeRule.onNodeWithContentDescription("Configurar Ollama").performClick()
-        composeRule.onNodeWithText("http://10.0.2.2:11434").assertIsDisplayed()
-        composeRule.onNodeWithText("Cancelar").performClick()
     }
 
     @Test

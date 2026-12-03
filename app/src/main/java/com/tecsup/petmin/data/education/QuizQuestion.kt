@@ -1,6 +1,6 @@
-package com.tecsup.petmin.data.ollama
+package com.tecsup.petmin.data.education
 
-data class OllamaQuizQuestion(
+data class QuizQuestion(
     val topic: String,
     val prompt: String,
     val options: List<String>,

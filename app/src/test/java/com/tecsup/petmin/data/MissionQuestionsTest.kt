@@ -1,12 +1,12 @@
 package com.tecsup.petmin.data
 
-import com.tecsup.petmin.data.ollama.OllamaQuizQuestion
+import com.tecsup.petmin.data.education.QuizQuestion
 import org.junit.Assert.*
 import org.junit.Test
 
 class MissionQuestionsTest {
     private val questions = List(5) { index ->
-        OllamaQuizQuestion("Tema $index", "¿Pregunta $index con ñ y tildes?", listOf("Sí", "No", "Pedir ayuda"), index % 3, "Explicación $index 🐾")
+        QuizQuestion("Tema $index", "¿Pregunta $index con ñ y tildes?", listOf("Sí", "No", "Pedir ayuda"), index % 3, "Explicación $index 🐾")
     }
 
     @Test fun snapshotRestoresTheEntireOrderedQuestionSetIncludingCorrectAnswers() {

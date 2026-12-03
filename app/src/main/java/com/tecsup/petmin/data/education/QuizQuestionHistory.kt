@@ -1,4 +1,4 @@
-package com.tecsup.petmin.data.ollama
+package com.tecsup.petmin.data.education
 
 import android.content.SharedPreferences
 import org.json.JSONArray
@@ -34,6 +34,7 @@ class SharedPreferencesQuizQuestionHistory(
     }
 
     private companion object {
+        // Historical storage key: retain saved quiz history without any service connection.
         const val KEY_QUESTIONS = "ollama_quiz_question_history"
     }
 }

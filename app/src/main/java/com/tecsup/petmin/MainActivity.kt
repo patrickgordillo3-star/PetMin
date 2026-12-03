@@ -193,10 +193,9 @@ import com.tecsup.petmin.data.esp32.Esp32ConnectionRepository
 import com.tecsup.petmin.data.esp32.UnavailableEsp32Transport
 import com.tecsup.petmin.data.learn.LearnStoreConfig
 import com.tecsup.petmin.data.learn.LearnStoreRepository
-import com.tecsup.petmin.data.ollama.DefaultOllamaChatRepository
-import com.tecsup.petmin.data.ollama.SharedPreferencesQuizQuestionHistory
-import com.tecsup.petmin.data.ollama.SmartPetMinChatApi
-import com.tecsup.petmin.data.ollama.OllamaConfig
+import com.tecsup.petmin.data.education.DefaultTutorRepository
+import com.tecsup.petmin.data.education.SharedPreferencesQuizQuestionHistory
+import com.tecsup.petmin.data.education.SmartPetMinChatApi
 import com.tecsup.petmin.ui.auth.AuthenticationGate
 import com.tecsup.petmin.ui.components.ChallengeAdvanceSelector
 import com.tecsup.petmin.ui.components.DogMood
@@ -346,12 +345,8 @@ private fun PetMinApp(
         LearnStoreRepository(baseUrl = { LearnStoreConfig.baseUrl(context) })
     }
     val learnRepository = remember(context) {
-        DefaultOllamaChatRepository(
-            SmartPetMinChatApi(
-                ollamaBaseUrl = OllamaConfig.baseUrl(context),
-                ollamaModel = OllamaConfig.model,
-                ollamaBaseUrlProvider = { OllamaConfig.baseUrl(context) }
-            ),
+        DefaultTutorRepository(
+            SmartPetMinChatApi(),
             questionHistory = SharedPreferencesQuizQuestionHistory(
                 context.getSharedPreferences("petmin_education", Context.MODE_PRIVATE)
             ),

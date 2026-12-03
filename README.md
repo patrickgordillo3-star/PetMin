@@ -18,7 +18,7 @@ PetMin es una aplicación Android educativa para promover el cuidado responsable
 - **Widget de pantalla de inicio:** diseño celeste con el perrito, vista compacta o amplia según el tamaño y la letra del sistema. Muestra el próximo horario guardado y, en la vista amplia, la porción visual o su estado pendiente de ajuste. Abre Comidas al tocarlo, sin iniciar retos ni accionar el dispensador. Se puede añadir desde el selector de widgets del teléfono.
 - **Misiones y progreso:** las ideas de cuidado en familia aparecen como recordatorio en Inicio. El reto del horario se puede comenzar o reanudar desde el botón flotante; el avance queda asociado a una ocurrencia y se guarda en Room. Una misión completada suma 10 puntos una sola vez.
 - **Historial:** la aplicación distingue misiones educativas de entregas físicas. No registra una entrega como real sin una confirmación válida del ESP32.
-- **Aprendizaje:** incluye un tutor conversacional que responde mediante Ollama y un reto libre que selecciona cinco preguntas aleatorias de un banco local revisado de 50. Las preguntas incluyen tres opciones y explicación; se evitan repeticiones hasta recorrer el banco completo. La selección del reto no depende de la conexión ni del tiempo de generación de Ollama. El chat ofrece un modo de prueba con perrito animado y burbuja, además del modo clásico. Las respuestas se validan y puntúan en la app; las misiones de comidas conservan su progreso local; la conservación de sus preguntas al reabrirlas sigue pendiente.
+- **Aprendizaje:** Pet IA responde con Gemini o Groq mediante sus API por Internet. El juego obtiene preguntas de PetMin Learn con la cuenta de Firebase, registra respuestas y conserva los retos guardados. El tutor no controla el dispensador.
 - **Persistencia local:** Room almacena perfil, rutinas, configuración no sensible del dispensador y ocurrencias/misiones mediante DAOs y repositorios, con ViewModels y StateFlow.
 
 La aplicación está construida con Kotlin, Jetpack Compose y Material 3. La arquitectura existente organiza la presentación con MVVM y el acceso a datos y servicios mediante repositorios.
@@ -29,13 +29,17 @@ El juego obtiene cinco preguntas nuevas de PetMin Learn para la cuenta de Fireba
 
 Consulta [el catálogo completo y el panel de aprendizaje](docs/petmin-learn-catalogo-completo.md) para los once temas de 150 preguntas, el diseño del panel, las pruebas y la publicación de la entrega actual. [La guía del marketplace](docs/petmin-learn-marketplace.md) describe las reglas del juego. Los retos anteriores conservan sus preguntas y la compra no acciona el ESP32. El agotamiento de preguntas no cambia el respaldo por horario confirmado en la placa.
 
-## Tutor Ollama
+## Pet IA con Gemini o Groq
 
-El tutor usa el modelo `petmin-educador:latest` a través de Ollama. En el emulador Android, la URL predeterminada `http://10.0.2.2:11434` apunta al equipo anfitrión. En un teléfono físico, configura desde el engranaje del chat la dirección IPv4 local de la computadora con Ollama; ambos equipos deben estar en la misma Wi-Fi y Ollama debe aceptar conexiones LAN. Consulta [`ai/ollama/README.md`](ai/ollama/README.md) para configurar Windows y el firewall.
+El tutor usa Gemini si tiene una clave configurada; en caso contrario usa Groq si está configurado. Si no hay una clave disponible, muestra un error de configuración. Ya no conecta con servidores locales de modelos ni necesita la computadora encendida.
 
-Consulta [`ai/ollama/README.md`](ai/ollama/README.md) para los pasos de configuración y las propiedades locales opcionales. No agregues configuraciones locales ni credenciales al repositorio.
+Configura en `local.properties` las propiedades `GEMINI_API_KEY` / `GEMINI_MODEL` o `GROQ_API_KEY` / `GROQ_MODEL`. No publiques claves ni el archivo local. El emulador y el teléfono usan Internet. Las preguntas del juego se obtienen de PetMin Learn de forma independiente del chat.
 
-En **Aprender → Configurar Ollama → Usar emulador de Android Studio** puedes preparar `http://10.0.2.2:11434`; pulsa Guardar para aplicarlo. La dirección personalizada del teléfono se conserva hasta que guardes otra. Consulta [las pruebas en emulador](docs/pruebas-emulador.md) para preparar el dispositivo virtual y distinguir esta dirección del broker MQTT real. Las pruebas físicas de ESP32 se realizarán posteriormente.
+Las claves se incorporan al compilar: después de configurarlas, genera e instala un APK nuevo. La copia de desarrollo revisada el 3 de diciembre de 2026 no tenía claves configuradas; el tutor muestra ese estado en lugar de intentar una conexión local o inventar respuestas.
+
+El módulo compartido se encuentra en `app/src/main/java/com/tecsup/petmin/data/education`: `TutorChatApi.kt` contiene Gemini/Groq y la selección del proveedor; `TutorChatRepository.kt` mantiene el repositorio educativo. Se conservaron los campos de preguntas, los snapshots de misiones y la clave histórica del historial. Se retiraron el cliente y la configuración de Ollama, sus instrucciones de instalación y sus pruebas específicas; se adaptaron ViewModels, navegación, pruebas y documentación. HTTP de desarrollo queda limitado a los servidores locales de Learn y de pruebas.
+
+Verificación de la eliminación: 211 pruebas unitarias aprobadas; APK y pruebas instrumentadas compilados; lint sin errores y con 45 advertencias. El APK se revisó para confirmar que no contiene el cliente retirado, sus campos de configuración ni su endpoint. Entrega: `build/apk/PetMin-Gemini-Groq-debug.apk`. No se probaron respuestas reales de las API porque todavía falta una clave, y no se instaló esta entrega porque el teléfono ya no estaba conectado.
 
 ## Requisitos
 
@@ -43,7 +47,7 @@ En **Aprender → Configurar Ollama → Usar emulador de Android Studio** puedes
 - JDK 17 para ejecutar Gradle 9.5.0.
 - Android SDK Platform 37, que es el `compileSdk` del módulo.
 - Un emulador o dispositivo Android compatible; el módulo declara `minSdk 24`.
-- Para probar el tutor en el emulador o teléfono, Ollama activo con el modelo indicado; en teléfono también se requiere dirección LAN y acceso permitido en la red privada.
+- Para el tutor: Internet y una API configurada de Gemini o Groq. Para el juego: acceso a PetMin Learn y sesión de Firebase.
 
 Las versiones de Android Gradle Plugin, Kotlin, Compose y Room están declaradas en `gradle/libs.versions.toml`; Gradle Wrapper fija Gradle 9.5.0.
 
@@ -59,7 +63,7 @@ Desde PowerShell, en la raíz del repositorio, también puedes compilar la varia
 
 ## Pruebas
 
-El repositorio contiene pruebas unitarias y pruebas instrumentadas para validadores, ViewModels, persistencia Room, API de Ollama y navegación. Puedes ejecutarlas con:
+El repositorio contiene pruebas unitarias y pruebas instrumentadas para validadores, ViewModels, persistencia Room, servicios del tutor y navegación. Puedes ejecutarlas con:
 
 ```powershell
 .\gradlew.bat :app:testDebugUnitTest
@@ -79,7 +83,7 @@ Estos son comandos disponibles; no implican que las pruebas se hayan ejecutado n
 
 El engranaje de la cabecera abre **Configuración del dispensador**, con MQTT, **Mi dispensador** y una prueba de apertura. Alimentación conserva las rutinas y el calendario. El juego incluye el apartado **Historial y progreso**. La configuración conserva una arquitectura MVVM/StateFlow con repositorio, persistencia Room versionada y una interfaz `Esp32Transport` independiente de la pantalla. La interfaz representa los estados No configurado, Buscando, Conectando, Conectado, Desconectado y Error. La configuración local guarda únicamente un nombre y una dirección; no solicita ni almacena contraseñas Wi-Fi.
 
-El formulario de configuración Room y su `Esp32Transport` siguen preparatorios. En Configuración, la tarjeta **Estado MQTT del ESP32** usa un repositorio MQTT separado y un ViewModel; permite conectar mediante TLS y consultar la telemetría. El reto se habilita con la anticipación elegida (30 minutos por defecto); completar el reto solicita una apertura anticipada de esa comida. El ESP32 usa el horario confirmado como respaldo y evita una segunda apertura. Configuración también permite una apertura manual únicamente de prueba, con confirmación explícita, telemetría reciente y respuesta del ESP32. Ollama no acciona el dispositivo.
+El formulario de configuración Room y su `Esp32Transport` siguen preparatorios. En Configuración, la tarjeta **Estado MQTT del ESP32** usa un repositorio MQTT separado y un ViewModel; permite conectar mediante TLS y consultar la telemetría. El reto se habilita con la anticipación elegida (30 minutos por defecto); completar el reto solicita una apertura anticipada de esa comida. El ESP32 usa el horario confirmado como respaldo y evita una segunda apertura. Configuración también permite una apertura manual únicamente de prueba, con confirmación explícita, telemetría reciente y respuesta del ESP32. La IA no acciona el dispositivo.
 
 - La sesión sobrevive a navegación y recreación de Activity. Paho reconecta tras una pérdida de red. La contraseña se conserva cifrada con Android Keystore en `noBackupFilesDir` para restablecer la conexión al abrir la app; **Desconectar** la borra. No se promete conexión permanente si Android detiene el proceso.
 - Broker conectado y disponibilidad del ESP32 son estados distintos. La apertura requiere `online`, telemetría no retenida de los últimos 65 segundos, sesión del dispositivo y `servoEnabled=true`.
@@ -124,7 +128,7 @@ Se resolvieron conflictos de integración que impedían compilar, errores de gua
 
 Conectar una instalación nueva no reemplaza automáticamente los horarios que tenga el ESP32. Si el plan local difiere, una persona adulta usa **Confirmar y sincronizar horarios** en Comidas. Los cambios guardados durante la sesión intentan sincronizarse cuando hay comunicación válida. Si la app se cierra antes de confirmarlos, al volver se debe comprobar y confirmar la sincronización. Un plan vacío requiere la misma confirmación para quitar los horarios de la placa.
 
-La revisión también endurece la validación y caducidad de telemetría, permite cancelar peticiones de Ollama, limita respuestas excesivas y mejora el espacio del chat y del widget compacto. El firmware conserva la activación de rutinas sin cambios y pospone publicaciones MQTT durante aperturas temporizadas. El informe con archivos modificados, pruebas y límites está en [revisión integral](docs/revision-integral-2026-11-24.md).
+La revisión también endurece la validación y caducidad de telemetría, permite cancelar peticiones del tutor, limita respuestas excesivas y mejora el espacio del chat y del widget compacto. El firmware conserva la activación de rutinas sin cambios y pospone publicaciones MQTT durante aperturas temporizadas. El informe con archivos modificados, pruebas y límites está en [revisión integral](docs/revision-integral-2026-11-24.md).
 
 
 ## Dos métodos de apertura de cada comida

@@ -1,4 +1,4 @@
-package com.tecsup.petmin.data.ollama
+package com.tecsup.petmin.data.education
 
 import kotlinx.coroutines.runBlocking
 import android.content.Context
@@ -8,12 +8,12 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class OllamaQuizRepositoryTest {
+class TutorQuizRepositoryTest {
     @Test
     fun choosesFiveValidRandomQuestionsFromTheFiftyQuestionBankWithoutNetworkCalls() = runBlocking {
         val history = InMemoryQuizQuestionHistory()
         val api = UnusedApi()
-        val repository = DefaultOllamaChatRepository(api, questionHistory = history)
+        val repository = DefaultTutorRepository(api, questionHistory = history)
 
         val firstChallenge = repository.generateCareQuiz()
         val secondChallenge = repository.generateCareQuiz()
@@ -51,9 +51,9 @@ class OllamaQuizRepositoryTest {
         }
     }
 
-    private class UnusedApi : OllamaChatApi {
+    private class UnusedApi : TutorChatApi {
         var calls = 0
-        override suspend fun chat(messages: List<OllamaChatMessage>): String { calls++; error("El cuestionario no debe llamar a Ollama") }
-        override suspend fun chatJson(messages: List<OllamaChatMessage>): String { calls++; error("El cuestionario no debe llamar a Ollama") }
+        override suspend fun chat(messages: List<TutorMessage>): String { calls++; error("El cuestionario no debe llamar al asistente") }
+        override suspend fun chatJson(messages: List<TutorMessage>): String { calls++; error("El cuestionario no debe llamar al asistente") }
     }
 }

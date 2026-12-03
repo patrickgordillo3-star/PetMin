@@ -2,7 +2,7 @@ package com.tecsup.petmin.data
 
 import androidx.lifecycle.ViewModelStore
 import com.tecsup.petmin.data.esp32.*
-import com.tecsup.petmin.data.ollama.*
+import com.tecsup.petmin.data.education.*
 import com.tecsup.petmin.viewmodel.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -517,11 +517,11 @@ class MealServoRepositoryTest {
         )
         val service = repository()
         fun completed() { rows.row = FeedingOccurrenceEntity(id, 1, mealTime, portionLevel = schedule.portionLevel, missionStatus = "COMPLETED", correctAnswers = 5) }
-        var generatedQuestions = careQuizQuestions.map { OllamaQuizQuestion(it.topic, it.prompt, it.options, it.correctAnswer, it.explanation) }
+        var generatedQuestions = careQuizQuestions.map { QuizQuestion(it.topic, it.prompt, it.options, it.correctAnswer, it.explanation) }
         var generationCalls = 0
-        fun viewModel() = LearnViewModel(object : OllamaChatRepository {
-            override suspend fun sendConversation(messages: List<OllamaChatMessage>) = ""
-            override suspend fun generateCareQuiz(): List<OllamaQuizQuestion> { generationCalls++; return generatedQuestions }
+        fun viewModel() = LearnViewModel(object : TutorRepository {
+            override suspend fun sendConversation(messages: List<TutorMessage>) = ""
+            override suspend fun generateCareQuiz(): List<QuizQuestion> { generationCalls++; return generatedQuestions }
         }, FeedingMissionRepository(rows), service)
     }
 
