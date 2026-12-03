@@ -191,6 +191,7 @@ import com.tecsup.petmin.data.dispenser.DispenserConfigRepository
 import com.tecsup.petmin.data.esp32.Esp32ConnectionRepository
 import com.tecsup.petmin.data.esp32.UnavailableEsp32Transport
 import com.tecsup.petmin.data.learn.LearnStoreConfig
+import com.tecsup.petmin.data.learn.LearnBankSelection
 import com.tecsup.petmin.data.learn.LearnStoreRepository
 import com.tecsup.petmin.data.ollama.DefaultOllamaChatRepository
 import com.tecsup.petmin.data.ollama.SharedPreferencesQuizQuestionHistory
@@ -339,7 +340,10 @@ private fun PetMinApp(
     val feedingMissionRepository = remember { FeedingMissionRepository(PetMinDatabase.getInstance(context).feedingOccurrenceDao()) }
     val reminderScheduler = remember { PetMinReminderScheduler(context) }
     val learnStore = remember(context) {
-        LearnStoreRepository(baseUrl = { LearnStoreConfig.baseUrl(context) })
+        LearnStoreRepository(
+            baseUrl = { LearnStoreConfig.baseUrl(context) },
+            selectedPackageIds = { LearnBankSelection.selectedPackageIds(context) }
+        )
     }
     val learnRepository = remember(context) {
         DefaultOllamaChatRepository(
@@ -727,6 +731,7 @@ private fun PetMinApp(
             onRequestNotifications = requestNotificationsAction,
             learnState = learnState,
             learnViewModel = learnViewModel,
+            learnStore = learnStore,
             mqttMonitor = mqttMonitor,
             accountControls = accountControls
         )
@@ -818,6 +823,7 @@ private fun ScreenContent(
     onRequestNotifications: () -> Unit,
     learnState: LearnUiState,
     learnViewModel: LearnViewModel,
+    learnStore: LearnStoreRepository,
     mqttMonitor: MqttViewModel,
     accountControls: MqttControlsState
 ) {
@@ -868,6 +874,7 @@ private fun ScreenContent(
                 },
                 onRequestNotifications = onRequestNotifications,
                 onRefreshReminders = feedingViewModel::rescheduleReminders,
+                learnStore = learnStore,
                 onBack = onCloseDispenserConfig
             )
         } else when (tab) {
@@ -2657,6 +2664,7 @@ private fun SettingsScreen(
     onTestOpen: (Int) -> Unit,
     onRequestNotifications: () -> Unit,
     onRefreshReminders: () -> Unit,
+    learnStore: LearnStoreRepository,
     onBack: () -> Unit
 ) {
     val controls by mqttMonitor.controls.collectAsStateWithLifecycle()
@@ -2693,7 +2701,7 @@ private fun SettingsScreen(
     }
 
     SectionHeading("Conexión educativa")
-    LearnStoreSettings()
+    LearnStoreSettings(learnStore)
 
     SectionHeading("Avisos y recordatorios")
     ContentCard(containerColor = Color.White) {

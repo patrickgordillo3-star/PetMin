@@ -13,20 +13,37 @@ import org.json.JSONObject
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+
+data class LearnBankPackage(
+    val id: Long,
+    val name: String,
+    val course: String?,
+    val topic: String?,
+    val questionCount: Int
+)
 
 class LearnStoreRepository(
     private val baseUrl: () -> String,
     private val token: suspend (Boolean) -> String = { force -> firebaseToken(force) },
     private val client: OkHttpClient = OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS).callTimeout(25, TimeUnit.SECONDS)
-        .followRedirects(false).followSslRedirects(false).build()
+        .followRedirects(false).followSslRedirects(false).build(),
+    private val selectedPackageIds: () -> Set<Long>? = { null }
 ) {
     suspend fun questions(scope: String = "free", fresh: Boolean = false): List<OllamaQuizQuestion> = withContext(Dispatchers.IO) {
-        val endpoint = (baseUrl().trimEnd('/') + "/api/v1/mobile/quiz").toHttpUrl().newBuilder()
-            .addQueryParameter("scope", scope).addQueryParameter("fresh", fresh.toString()).build()
+        val selection = selectedPackageIds()?.filter { it > 0 }?.toSortedSet()
+        val requestScope = if (scope == "free" && selection != null) "free:${selectionFingerprint(selection)}" else scope
+        val endpointBuilder = (baseUrl().trimEnd('/') + "/api/v1/mobile/quiz").toHttpUrl().newBuilder()
+            .addQueryParameter("scope", requestScope).addQueryParameter("fresh", fresh.toString())
+        if (selection != null) {
+            endpointBuilder.addQueryParameter("selectedBanks", "true")
+            selection.forEach { endpointBuilder.addQueryParameter("packageId", it.toString()) }
+        }
+        val endpoint = endpointBuilder.build()
         suspend fun request(force: Boolean): Pair<Int, String> {
             val credential = token(force)
             val call = client.newCall(Request.Builder().url(endpoint).header("Authorization", "Bearer $credential").build())
@@ -63,6 +80,69 @@ class LearnStoreRepository(
             503 -> throw OllamaChatException("El banco gratuito aún no tiene 45 preguntas aprobadas disponibles. Consulta al administrador de PetMin Learn.")
             else -> throw OllamaChatException("PetMin Learn no pudo preparar el juego. Comprueba que el servidor esté actualizado y en modo de prueba.")
         }
+    }
+
+    suspend fun purchasedPackages(): List<LearnBankPackage> = withContext(Dispatchers.IO) {
+        val endpoint = (baseUrl().trimEnd('/') + "/api/v1/mobile/packages").toHttpUrl()
+        suspend fun request(force: Boolean): Pair<Int, String> {
+            val credential = token(force)
+            val call = client.newCall(Request.Builder().url(endpoint).header("Authorization", "Bearer $credential").build())
+            return suspendCancellableCoroutine { continuation ->
+                continuation.invokeOnCancellation { call.cancel() }
+                call.enqueue(object : Callback {
+                    override fun onFailure(call: Call, e: IOException) {
+                        if (continuation.isActive) continuation.resumeWithException(OllamaChatException("No se pudo conectar con PetMin Learn. Revisa Internet e inténtalo otra vez."))
+                    }
+                    override fun onResponse(call: Call, response: Response) {
+                        response.use {
+                            try {
+                                val body = checkNotNull(response.body)
+                                require(body.contentLength() <= 524_288)
+                                val source = body.source()
+                                require(!source.request(524_289))
+                                val result = response.code to source.readUtf8()
+                                if (continuation.isActive) continuation.resume(result)
+                            } catch (_: Exception) {
+                                if (continuation.isActive) continuation.resumeWithException(OllamaChatException("PetMin Learn devolvió una lista de bancos que no se pudo leer."))
+                            }
+                        }
+                    }
+                })
+            }
+        }
+        var result = request(false)
+        if (result.first == 401) result = request(true)
+        when (result.first) {
+            200 -> parsePurchasedPackages(result.second)
+            401 -> throw OllamaChatException("Inicia sesión en PetMin con el mismo correo que usaste en la tienda.")
+            else -> throw OllamaChatException("No se pudieron actualizar tus bancos comprados. Comprueba el servidor PetMin Learn y vuelve a intentarlo.")
+        }
+    }
+
+    internal fun parsePurchasedPackages(body: String): List<LearnBankPackage> {
+        try {
+            val values = JSONArray(body)
+            require(values.length() <= 500)
+            val packages = List(values.length()) { index ->
+                val value = values.getJSONObject(index)
+                val id = value.getLong("id")
+                val name = value.getString("name")
+                val count = value.getInt("questionCount")
+                require(id > 0 && name.isNotBlank() && count >= 5)
+                LearnBankPackage(id, name, value.optString("course").takeIf(String::isNotBlank),
+                    value.optString("topic").takeIf(String::isNotBlank), count)
+            }
+            require(packages.map(LearnBankPackage::id).distinct().size == packages.size)
+            return packages
+        } catch (_: Exception) {
+            throw OllamaChatException("PetMin Learn devolvió un listado de bancos con formato no válido.")
+        }
+    }
+
+    private fun selectionFingerprint(ids: Set<Long>): String {
+        val canonical = ids.sorted().joinToString(",")
+        return MessageDigest.getInstance("SHA-256").digest(canonical.toByteArray(Charsets.UTF_8))
+            .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
     }
 
     suspend fun recordAnswer(question: OllamaQuizQuestion, selected: Int): Unit = withContext(Dispatchers.IO) {
