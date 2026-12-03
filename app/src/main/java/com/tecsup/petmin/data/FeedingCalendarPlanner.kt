@@ -7,7 +7,7 @@ import java.util.TimeZone
 data class CalendarGridDay(val epochDay: Long, val belongsToMonth: Boolean)
 data class ScheduledMeal(val schedule: FeedingScheduleEntity, val scheduledAtEpochMillis: Long)
 data class CalendarDateParts(val year: Int, val month: Int, val day: Int)
-data class FeedingDailySummary(val mealCount: Int, val activeScheduledGrams: Int, val hasVisualPortions: Boolean = false)
+data class FeedingDailySummary(val mealCount: Int, val hasVisualPortions: Boolean = false)
 
 /** Date-only calendar helpers. Dates are stored as UTC epoch days, while meal times use local time. */
 object FeedingCalendarPlanner {
@@ -87,10 +87,9 @@ object FeedingCalendarPlanner {
         }.sortedBy { it.scheduledAtEpochMillis }
     }
 
-    /** Counts every scheduled meal and totals grams only for routines currently active. */
+    /** Counts planned meals and indicates whether active visual portions are configured. */
     fun dailySummary(meals: List<ScheduledMeal>): FeedingDailySummary = FeedingDailySummary(
         mealCount = meals.size,
-        activeScheduledGrams = meals.filter { it.schedule.isActive }.sumOf { it.schedule.amountGrams ?: 0 },
         hasVisualPortions = meals.any { it.schedule.isActive && it.schedule.portionLevel != null }
     )
 

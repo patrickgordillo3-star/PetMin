@@ -25,7 +25,7 @@ class FeedingCalendarPlannerTest {
         val schedule = FeedingScheduleEntity(
             id = 9,
             timeMinutes = 12 * 60,
-            amountGrams = 50,
+            portionLevel = 50,
             daysOfWeekMask = DayOfWeekMask.fromDays(setOf(1, 3, 5)),
             startDateEpochDay = monday,
             endDateEpochDay = sunday
@@ -39,8 +39,8 @@ class FeedingCalendarPlannerTest {
     @Test fun oneTimeMealAppearsOnlyOnItsChosenDateAndAgendaIsChronological() {
         val day = FeedingCalendarPlanner.dateEpochDay(2026, Calendar.JUNE, 22)
         val next = day + 1
-        val later = FeedingScheduleEntity(id = 1, timeMinutes = 19 * 60, amountGrams = 40, isOneTime = true, startDateEpochDay = day)
-        val earlier = FeedingScheduleEntity(id = 2, timeMinutes = 8 * 60, amountGrams = 30, isOneTime = true, startDateEpochDay = day)
+        val later = FeedingScheduleEntity(id = 1, timeMinutes = 19 * 60, portionLevel = 40, isOneTime = true, startDateEpochDay = day)
+        val earlier = FeedingScheduleEntity(id = 2, timeMinutes = 8 * 60, portionLevel = 30, isOneTime = true, startDateEpochDay = day)
         val timezone = TimeZone.getTimeZone("America/Lima")
         val meals = FeedingCalendarPlanner.mealsForDate(listOf(later, earlier), day, timezone)
         assertEquals(listOf(2L, 1L), meals.map { it.schedule.id })
@@ -54,7 +54,7 @@ class FeedingCalendarPlannerTest {
                 id = id,
                 name = "Comida $id",
                 timeMinutes = (6 + id * 2).toInt() * 60,
-                amountGrams = 20,
+                portionLevel = 20,
                 daysOfWeekMask = DayOfWeekMask.fromDays(setOf(1))
             )
         }
@@ -65,16 +65,16 @@ class FeedingCalendarPlannerTest {
         assertEquals(listOf(1L, 2L, 3L, 4L, 5L), agenda.map { it.schedule.id })
     }
 
-    @Test fun dailySummaryCountsAllMealsButTotalsOnlyActiveScheduledGrams() {
+    @Test fun dailySummaryCountsMealsAndReportsActiveVisualPortions() {
         val meals = listOf(
-            ScheduledMeal(FeedingScheduleEntity(id = 1, timeMinutes = 8 * 60, amountGrams = 40), 1L),
-            ScheduledMeal(FeedingScheduleEntity(id = 2, timeMinutes = 13 * 60, amountGrams = 50, isActive = false), 2L),
-            ScheduledMeal(FeedingScheduleEntity(id = 3, timeMinutes = 19 * 60, amountGrams = 35), 3L)
+            ScheduledMeal(FeedingScheduleEntity(id = 1, timeMinutes = 8 * 60, portionLevel = 40), 1L),
+            ScheduledMeal(FeedingScheduleEntity(id = 2, timeMinutes = 13 * 60, portionLevel = 50, isActive = false), 2L),
+            ScheduledMeal(FeedingScheduleEntity(id = 3, timeMinutes = 19 * 60, portionLevel = 35), 3L)
         )
 
         val summary = FeedingCalendarPlanner.dailySummary(meals)
 
         assertEquals(3, summary.mealCount)
-        assertEquals(75, summary.activeScheduledGrams)
+        assertTrue(summary.hasVisualPortions)
     }
 }

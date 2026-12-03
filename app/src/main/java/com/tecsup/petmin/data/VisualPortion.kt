@@ -13,9 +13,8 @@ object VisualPortion {
         else -> "Sin ajustar"
     }
 
-    fun description(grams: Int?, level: Int?): String = when {
-        level != null -> "Porción ${label(level).lowercase()} · ajuste $level"
-        grams != null -> "$grams g · registro anterior"
+    fun description(level: Int?): String = when {
+        level != null && isValid(level) -> "Porción ${label(level).lowercase()} · ajuste $level"
         else -> "Porción sin ajustar"
     }
 

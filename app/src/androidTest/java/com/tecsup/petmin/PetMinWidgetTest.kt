@@ -34,8 +34,7 @@ class PetMinWidgetTest {
     private val baseContext = instrumentation.targetContext
 
     @Test fun expandedWidgetShowsStoredPortionAndRealScheduleFields(): Unit = runBlocking {
-        val meal = ScheduledMeal(FeedingScheduleEntity(timeMinutes = 600, amountGrams = null,
-            name = "Comida de prueba", portionLevel = 63), 1_800_000_000_000L)
+        val meal = ScheduledMeal(FeedingScheduleEntity(timeMinutes = 600, name = "Comida de prueba", portionLevel = 63), 1_800_000_000_000L)
         val context = contextWithFont(1f)
         val views = SnapshotWidget(WidgetMealState.Ready(meal)).compose(context, size = DpSize(320.dp, 240.dp))
         instrumentation.runOnMainSync {

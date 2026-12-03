@@ -31,7 +31,7 @@ class MealServoRepositoryTest {
         val vm = f.viewModel()
         val store = ViewModelStore().apply { put("learn", vm) }
         try {
-            vm.startMission(f.schedule.id, f.mealTime, f.schedule.amountGrams, f.schedule.portionLevel)
+            vm.startMission(f.schedule.id, f.mealTime, f.schedule.portionLevel)
             repeat(4) { index ->
                 vm.selectQuizAnswer(careQuizQuestions[index].correctAnswer)
                 vm.submitQuizAnswer()
@@ -45,7 +45,7 @@ class MealServoRepositoryTest {
             assertEquals(10, f.rows.row!!.pointsAwarded)
             assertTrue(vm.uiState.value.servoNotice!!.contains("confirmó"))
             vm.submitQuizAnswer()
-            vm.startMission(f.schedule.id, f.mealTime, f.schedule.amountGrams, f.schedule.portionLevel)
+            vm.startMission(f.schedule.id, f.mealTime, f.schedule.portionLevel)
             vm.retryMissionSave()
             assertEquals(1, f.mqtt.calls)
             assertEquals(10, f.rows.row!!.pointsAwarded)
@@ -56,9 +56,9 @@ class MealServoRepositoryTest {
         val f = Fixture()
         val vm = f.viewModel()
         val at = System.currentTimeMillis() + 45 * 60_000L
-        vm.startMission(1, at, null, 50, notificationLeadMinutes = 30)
+        vm.startMission(1, at, 50, notificationLeadMinutes = 30)
         assertNull(vm.uiState.value.mission)
-        vm.startMission(1, at, null, 50, notificationLeadMinutes = 60)
+        vm.startMission(1, at, 50, notificationLeadMinutes = 60)
         assertNotNull(vm.uiState.value.mission)
         assertEquals(at, vm.uiState.value.mission!!.scheduledAtEpochMillis)
         assertEquals(0, f.mqtt.calls)
@@ -83,7 +83,7 @@ class MealServoRepositoryTest {
 
     @Test fun legacyProgressWithoutQuestionsIsResetExplicitlyButCompletedPointsArePreserved() = runTest {
         val f = Fixture()
-        f.rows.row = FeedingOccurrenceEntity(f.id, 1, f.mealTime, 40, missionStatus = "IN_PROGRESS", correctAnswers = 2)
+        f.rows.row = FeedingOccurrenceEntity(f.id, 1, f.mealTime, portionLevel = 40, missionStatus = "IN_PROGRESS", correctAnswers = 2)
         val vm = f.viewModel()
         vm.startMission(1, f.mealTime, 40)
         assertEquals(0, vm.uiState.value.quizScore)
@@ -98,7 +98,7 @@ class MealServoRepositoryTest {
 
     @Test fun recoveryAfterTheFifthAnswerFinishesTheMissionOnlyOnce() = runTest {
         val f = Fixture()
-        f.rows.row = FeedingOccurrenceEntity(f.id, 1, f.mealTime, 40,
+        f.rows.row = FeedingOccurrenceEntity(f.id, 1, f.mealTime, portionLevel = 40,
             missionStatus = "IN_PROGRESS", correctAnswers = 5,
             questionsSnapshot = MissionQuestions.encode(f.generatedQuestions))
         val vm = f.viewModel()
@@ -118,7 +118,7 @@ class MealServoRepositoryTest {
         val vm = f.viewModel()
         val store = ViewModelStore().apply { put("learn", vm) }
         try {
-            vm.startMission(f.schedule.id, f.mealTime, f.schedule.amountGrams, f.schedule.portionLevel)
+            vm.startMission(f.schedule.id, f.mealTime, f.schedule.portionLevel)
             f.rows.failSave = true
             vm.selectQuizAnswer(careQuizQuestions.first().correctAnswer)
             vm.submitQuizAnswer()
@@ -347,7 +347,7 @@ class MealServoRepositoryTest {
             val f = Fixture().apply { completed() }
             when (case) {
                 0 -> f.schedule = f.schedule.copy(isActive = false)
-                1 -> f.schedule = f.schedule.copy(amountGrams = 99)
+                1 -> f.schedule = f.schedule.copy(portionLevel = 99)
                 2 -> f.rows.row = f.rows.row!!.copy(missionStatus = "IN_PROGRESS", correctAnswers = 4)
                 3 -> f.rows.row = f.rows.row!!.copy(scheduledAtEpochMillis = f.mealTime + 60_000)
                 4 -> f.rows.row = f.rows.row!!.copy(scheduledAtEpochMillis = f.mealTime - 86_400_000)
@@ -367,8 +367,8 @@ class MealServoRepositoryTest {
     @Test fun visualPortionRefusesLegacyFirmwareThenSendsTheChosenLevelOnce() = runTest {
         val f = Fixture().apply {
             completed()
-            schedule = schedule.copy(amountGrams = null, portionLevel = 63)
-            rows.row = rows.row!!.copy(amountGrams = null, portionLevel = 63)
+            schedule = schedule.copy(portionLevel = 63)
+            rows.row = rows.row!!.copy(portionLevel = 63)
             mqtt.state.value = mqtt.state.value.copy(supportsChallengeFeeding = false)
         }
         assertTrue(f.service.openForCompletedMission(f.id).contains("soporte"))
@@ -379,7 +379,6 @@ class MealServoRepositoryTest {
         assertTrue(f.service.openForCompletedMission(f.id).contains("confirmó"))
         assertEquals(f.mealTime, f.mqtt.lastOccurrence)
         assertEquals(1, f.mqtt.calls)
-        assertNull(f.rows.row!!.amountGrams)
         f.service.openForCompletedMission(f.id)
         assertEquals(1, f.mqtt.calls)
     }
@@ -387,8 +386,8 @@ class MealServoRepositoryTest {
     @Test fun changedVisualPortionDoesNotUseAnEarlierMissionSelection() = runTest {
         val f = Fixture().apply {
             completed()
-            schedule = schedule.copy(amountGrams = null, portionLevel = 80)
-            rows.row = rows.row!!.copy(amountGrams = null, portionLevel = 40)
+            schedule = schedule.copy(portionLevel = 80)
+            rows.row = rows.row!!.copy(portionLevel = 40)
             mqtt.state.value = mqtt.state.value.copy(supportsTimedOpen = true, maxOpenMs = 3_000)
         }
         f.service.openForCompletedMission(f.id)
@@ -426,7 +425,7 @@ class MealServoRepositoryTest {
         val f = Fixture()
         f.mqtt.state.value = PetMinMqttState()
         val vm = f.viewModel()
-        vm.startMission(1, f.mealTime, null, 50)
+        vm.startMission(1, f.mealTime, 50)
         careQuizQuestions.forEach { question ->
             vm.selectQuizAnswer(question.correctAnswer)
             vm.submitQuizAnswer()
@@ -442,7 +441,7 @@ class MealServoRepositoryTest {
         val f = Fixture()
         f.mqtt.state.value = f.mqtt.state.value.copy(supportsChallengeFeeding = false)
         val vm = f.viewModel()
-        vm.startMission(1, f.mealTime, null, 50)
+        vm.startMission(1, f.mealTime, 50)
         careQuizQuestions.forEach { question ->
             vm.selectQuizAnswer(question.correctAnswer)
             vm.submitQuizAnswer()
@@ -467,7 +466,7 @@ class MealServoRepositoryTest {
         val f = Fixture()
         f.mqtt.reply = null
         val vm = f.viewModel()
-        vm.startMission(1, f.mealTime, null, 50)
+        vm.startMission(1, f.mealTime, 50)
         careQuizQuestions.forEach { question ->
             vm.selectQuizAnswer(question.correctAnswer)
             vm.submitQuizAnswer()
@@ -490,7 +489,7 @@ class MealServoRepositoryTest {
         private val minute = java.util.Calendar.getInstance().apply { timeInMillis = mealTime }.let {
             it.get(java.util.Calendar.HOUR_OF_DAY) * 60 + it.get(java.util.Calendar.MINUTE)
         }
-        var schedule = FeedingScheduleEntity(id = 1, timeMinutes = minute, amountGrams = null, portionLevel = 50)
+        var schedule = FeedingScheduleEntity(id = 1, timeMinutes = minute, portionLevel = 50)
         val id = FeedingOccurrenceEntity.idFor(1, mealTime)
         val rows = Rows()
         val mqtt = FakeMqtt().apply { state.value = state.value.copy(lastReceivedAt = clock) }
@@ -517,7 +516,7 @@ class MealServoRepositoryTest {
             now = { clock }
         )
         val service = repository()
-        fun completed() { rows.row = FeedingOccurrenceEntity(id, 1, mealTime, schedule.amountGrams, portionLevel = schedule.portionLevel, missionStatus = "COMPLETED", correctAnswers = 5) }
+        fun completed() { rows.row = FeedingOccurrenceEntity(id, 1, mealTime, portionLevel = schedule.portionLevel, missionStatus = "COMPLETED", correctAnswers = 5) }
         var generatedQuestions = careQuizQuestions.map { OllamaQuizQuestion(it.topic, it.prompt, it.options, it.correctAnswer, it.explanation) }
         var generationCalls = 0
         fun viewModel() = LearnViewModel(object : OllamaChatRepository {

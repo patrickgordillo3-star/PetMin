@@ -17,21 +17,20 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class PetMinDatabasePersistenceTest {
     @Test
-    fun visualPortionsPersistWithoutWeightsAlongsideLegacyGramSchedules() = runBlocking {
+    fun visualPortionsPersistForSchedulesAndOccurrences() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val name = "petmin-visual-portions-test.db"
         context.deleteDatabase(name)
         var db = openDatabase(context, name)
         try {
-            db.feedingScheduleDao().upsert(FeedingScheduleEntity(timeMinutes = 600, amountGrams = 40))
-            val id = db.feedingScheduleDao().upsert(FeedingScheduleEntity(timeMinutes = 720, amountGrams = null, portionLevel = 73))
-            val occurrence = FeedingOccurrenceEntity("visual", id, 1_000, null, portionLevel = 73)
+            db.feedingScheduleDao().upsert(FeedingScheduleEntity(timeMinutes = 600, portionLevel = 40))
+            val id = db.feedingScheduleDao().upsert(FeedingScheduleEntity(timeMinutes = 720, portionLevel = 73))
+            val occurrence = FeedingOccurrenceEntity("visual", id, 1_000, portionLevel = 73)
             db.feedingOccurrenceDao().insertIfAbsent(occurrence)
             db.close()
             db = openDatabase(context, name)
             val rows = db.feedingScheduleDao().getAllSchedules()
-            assertEquals(40, rows.first { it.id != id }.amountGrams)
-            assertNull(rows.first { it.id == id }.amountGrams)
+            assertEquals(40, rows.first { it.id != id }.portionLevel)
             assertEquals(73, rows.first { it.id == id }.portionLevel)
             assertEquals(occurrence, db.feedingOccurrenceDao().get("visual"))
         } finally {
@@ -47,7 +46,7 @@ class PetMinDatabasePersistenceTest {
         context.deleteDatabase(name)
         var db = openDatabase(context, name)
         try {
-            val row = FeedingOccurrenceEntity("test-occurrence", 1, 1_000L, 40)
+            val row = FeedingOccurrenceEntity("test-occurrence", 1, 1_000L, portionLevel = 40)
             db.feedingOccurrenceDao().insertIfAbsent(row)
             assertEquals(0, db.mealServoDao().claim(row.occurrenceId, 2_000))
             db.feedingOccurrenceDao().upsert(row.copy(missionStatus = "COMPLETED", correctAnswers = 5))
@@ -77,7 +76,7 @@ class PetMinDatabasePersistenceTest {
         var database = openDatabase(context, databaseName)
         try {
             val expectedProfile = PetProfileEntity(name = "Nube", species = "gato", ageYears = 4)
-            val expectedSchedule = FeedingScheduleEntity(timeMinutes = 8 * 60 + 30, amountGrams = 45)
+            val expectedSchedule = FeedingScheduleEntity(timeMinutes = 8 * 60 + 30, portionLevel = 45)
 
             database.petProfileDao().upsert(expectedProfile)
             database.feedingScheduleDao().upsert(expectedSchedule)
@@ -89,7 +88,7 @@ class PetMinDatabasePersistenceTest {
 
             assertEquals(expectedProfile, restoredProfile)
             assertEquals(expectedSchedule.timeMinutes, restoredSchedule.timeMinutes)
-            assertEquals(expectedSchedule.amountGrams, restoredSchedule.amountGrams)
+            assertEquals(expectedSchedule.portionLevel, restoredSchedule.portionLevel)
 
             // Exercise update and delete after confirming the data survived reopening.
             val editedProfile = requireNotNull(restoredProfile).copy(ageYears = 5)
@@ -98,7 +97,7 @@ class PetMinDatabasePersistenceTest {
             database.petProfileDao().delete()
             assertNull(database.petProfileDao().observeProfile().first())
 
-            val editedSchedule = restoredSchedule.copy(amountGrams = 60)
+            val editedSchedule = restoredSchedule.copy(portionLevel = 60)
             database.feedingScheduleDao().upsert(editedSchedule)
             val scheduleAfterEdit = database.feedingScheduleDao().observeSchedules().first().single()
             assertEquals(editedSchedule, scheduleAfterEdit)
@@ -127,12 +126,13 @@ class PetMinDatabasePersistenceTest {
         legacy.close()
 
         var database = Room.databaseBuilder(context, PetMinDatabase::class.java, databaseName)
-            .addMigrations(PetMinDatabase.MIGRATION_1_2, PetMinDatabase.MIGRATION_2_3, PetMinDatabase.MIGRATION_3_4, PetMinDatabase.MIGRATION_4_5, PetMinDatabase.MIGRATION_5_6, PetMinDatabase.MIGRATION_6_7, PetMinDatabase.MIGRATION_7_8, PetMinDatabase.MIGRATION_8_9)
+            .addMigrations(PetMinDatabase.MIGRATION_1_2, PetMinDatabase.MIGRATION_2_3, PetMinDatabase.MIGRATION_3_4, PetMinDatabase.MIGRATION_4_5, PetMinDatabase.MIGRATION_5_6, PetMinDatabase.MIGRATION_6_7, PetMinDatabase.MIGRATION_7_8, PetMinDatabase.MIGRATION_8_9, PetMinDatabase.MIGRATION_9_10)
             .build()
         try {
             assertEquals(PetProfileEntity(name = "Luna", species = "perro", ageYears = 3), database.petProfileDao().observeProfile().first())
             assertEquals(480, database.feedingScheduleDao().observeSchedules().first().single().timeMinutes)
-            assertTrue(database.feedingScheduleDao().observeSchedules().first().single().isActive)
+            assertEquals(false, database.feedingScheduleDao().observeSchedules().first().single().isActive)
+            assertNull(database.feedingScheduleDao().observeSchedules().first().single().portionLevel)
             assertEquals("Comida", database.feedingScheduleDao().observeSchedules().first().single().name)
             assertEquals(127, database.feedingScheduleDao().observeSchedules().first().single().daysOfWeekMask)
             assertNull(database.dispenserConfigDao().observeConfig().first())
@@ -143,7 +143,7 @@ class PetMinDatabasePersistenceTest {
             database.close()
 
             database = Room.databaseBuilder(context, PetMinDatabase::class.java, databaseName)
-                .addMigrations(PetMinDatabase.MIGRATION_1_2, PetMinDatabase.MIGRATION_2_3, PetMinDatabase.MIGRATION_3_4, PetMinDatabase.MIGRATION_4_5, PetMinDatabase.MIGRATION_5_6, PetMinDatabase.MIGRATION_6_7, PetMinDatabase.MIGRATION_7_8, PetMinDatabase.MIGRATION_8_9)
+                .addMigrations(PetMinDatabase.MIGRATION_1_2, PetMinDatabase.MIGRATION_2_3, PetMinDatabase.MIGRATION_3_4, PetMinDatabase.MIGRATION_4_5, PetMinDatabase.MIGRATION_5_6, PetMinDatabase.MIGRATION_6_7, PetMinDatabase.MIGRATION_7_8, PetMinDatabase.MIGRATION_8_9, PetMinDatabase.MIGRATION_9_10)
                 .build()
             assertEquals(config, database.dispenserConfigDao().observeConfig().first())
         } finally {
@@ -161,7 +161,7 @@ class PetMinDatabasePersistenceTest {
         try {
             val mondayLunch = FeedingScheduleEntity(
                 timeMinutes = 12 * 60,
-                amountGrams = 50,
+                portionLevel = 50,
                 name = "Almuerzo",
                 daysOfWeekMask = DayOfWeekMask.fromDays(setOf(1, 3, 5)),
                 startDateEpochDay = FeedingCalendarPlanner.dateEpochDay(2026, java.util.Calendar.JUNE, 1),
@@ -169,13 +169,13 @@ class PetMinDatabasePersistenceTest {
             )
             val sundayDinner = FeedingScheduleEntity(
                 timeMinutes = 19 * 60,
-                amountGrams = 40,
+                portionLevel = 40,
                 name = "Cena",
                 daysOfWeekMask = DayOfWeekMask.fromDays(setOf(7))
             )
             val singleSnack = FeedingScheduleEntity(
                 timeMinutes = 15 * 60,
-                amountGrams = 20,
+                portionLevel = 20,
                 name = "Merienda especial",
                 daysOfWeekMask = DayOfWeekMask.fromDays(setOf(1)),
                 startDateEpochDay = FeedingCalendarPlanner.dateEpochDay(2026, java.util.Calendar.JUNE, 17),
@@ -211,21 +211,21 @@ class PetMinDatabasePersistenceTest {
         try {
             val breakfast = FeedingScheduleEntity(
                 timeMinutes = 8 * 60,
-                amountGrams = 40,
+                portionLevel = 40,
                 name = "Desayuno",
                 daysOfWeekMask = DayOfWeekMask.ALL_DAYS,
                 startDateEpochDay = day
             )
             val lunch = FeedingScheduleEntity(
                 timeMinutes = 13 * 60,
-                amountGrams = 50,
+                portionLevel = 50,
                 name = "Almuerzo",
                 daysOfWeekMask = DayOfWeekMask.ALL_DAYS,
                 startDateEpochDay = day
             )
             val singleMeal = FeedingScheduleEntity(
                 timeMinutes = 19 * 60,
-                amountGrams = 35,
+                portionLevel = 35,
                 name = "Comida única",
                 daysOfWeekMask = DayOfWeekMask.fromDays(setOf(1)),
                 startDateEpochDay = day,
@@ -240,14 +240,14 @@ class PetMinDatabasePersistenceTest {
             assertEquals(3, schedules.size)
             assertEquals(listOf("Desayuno", "Almuerzo", "Comida única"), FeedingCalendarPlanner.mealsForDate(schedules, day).map { it.schedule.name })
 
-            val breakfastAfterEdit = schedules.first { it.name == "Desayuno" }.copy(amountGrams = 42)
+            val breakfastAfterEdit = schedules.first { it.name == "Desayuno" }.copy(portionLevel = 42)
             database.feedingScheduleDao().savePlan(
                 listOf(breakfastAfterEdit, schedules.first { it.name == "Comida única" }),
                 listOf(schedules.first { it.name == "Almuerzo" }.id)
             )
             schedules = database.feedingScheduleDao().observeSchedules().first()
             assertEquals(2, schedules.size)
-            assertEquals(42, schedules.first { it.name == "Desayuno" }.amountGrams)
+            assertEquals(42, schedules.first { it.name == "Desayuno" }.portionLevel)
             assertTrue(schedules.any { it.name == "Comida única" && it.isOneTime })
         } finally {
             if (database.isOpen) database.close()
@@ -261,7 +261,7 @@ class PetMinDatabasePersistenceTest {
         val databaseName = "petmin-mission-persistence-test.db"
         context.deleteDatabase(databaseName)
         var database = openDatabase(context, databaseName)
-        val occurrence = FeedingOccurrenceEntity("5_1781793000000", 5L, 1781793000000L, 45, missionStatus = "IN_PROGRESS", correctAnswers = 2)
+        val occurrence = FeedingOccurrenceEntity("5_1781793000000", 5L, 1781793000000L, portionLevel = 45, missionStatus = "IN_PROGRESS", correctAnswers = 2)
         try {
             database.feedingOccurrenceDao().insertIfAbsent(occurrence)
             database.close()

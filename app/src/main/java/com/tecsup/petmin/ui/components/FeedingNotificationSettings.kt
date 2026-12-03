@@ -55,8 +55,5 @@ fun FeedingNotificationSettings(onRequestNotifications: () -> Unit, onRefresh: (
                     }
             }, modifier = Modifier.fillMaxWidth()) { Text("Mejorar precisión de los avisos") }
         }
-        Text("La anticipación se elige en cada comida: 30 minutos por defecto. La apertura automática depende del horario confirmado en el ESP32.",
-            style = MaterialTheme.typography.bodySmall)
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     }
 }

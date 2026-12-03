@@ -13,14 +13,14 @@ class FeedingReminderPlannerTest {
 
     @Test fun mealAt1530ProducesReminderAt1500WithoutMovingTheChallenge() {
         val now = calendar(2026, Calendar.JUNE, 18, 12, 0).timeInMillis
-        val result = FeedingReminderPlanner.next(FeedingScheduleEntity(id = 3, timeMinutes = 15 * 60 + 30, amountGrams = 40), now, zone)
+        val result = FeedingReminderPlanner.next(FeedingScheduleEntity(id = 3, timeMinutes = 15 * 60 + 30, portionLevel = 40), now, zone)
         assertEquals(calendar(2026, Calendar.JUNE, 18, 15, 0).timeInMillis, result.reminderAtEpochMillis)
         assertEquals(calendar(2026, Calendar.JUNE, 18, 15, 30).timeInMillis, result.scheduledAtEpochMillis)
     }
 
     @Test fun afterMidnightMealReminderArrivesOnThePreviousDate() {
         val now = calendar(2026, Calendar.JUNE, 18, 23, 30).timeInMillis
-        val result = FeedingReminderPlanner.next(FeedingScheduleEntity(id = 4, timeMinutes = 15, amountGrams = 30), now, zone)
+        val result = FeedingReminderPlanner.next(FeedingScheduleEntity(id = 4, timeMinutes = 15, portionLevel = 30), now, zone)
         assertEquals(calendar(2026, Calendar.JUNE, 18, 23, 45).timeInMillis, result.reminderAtEpochMillis)
         assertEquals(calendar(2026, Calendar.JUNE, 19, 0, 15).timeInMillis, result.scheduledAtEpochMillis)
     }
@@ -30,7 +30,7 @@ class FeedingReminderPlannerTest {
         val monday = FeedingScheduleEntity(
             id = 7,
             timeMinutes = 7 * 60,
-            amountGrams = 40,
+            portionLevel = 40,
             daysOfWeekMask = DayOfWeekMask.fromDays(setOf(1))
         )
         val result = FeedingReminderPlanner.next(monday, now, zone)
@@ -43,7 +43,7 @@ class FeedingReminderPlannerTest {
         val sunday = FeedingScheduleEntity(
             id = 8,
             timeMinutes = 9 * 60,
-            amountGrams = 35,
+            portionLevel = 35,
             daysOfWeekMask = DayOfWeekMask.fromDays(setOf(7))
         )
         val result = FeedingReminderPlanner.next(sunday, now, zone)
@@ -56,7 +56,7 @@ class FeedingReminderPlannerTest {
         val single = FeedingScheduleEntity(
             id = 22,
             timeMinutes = 8 * 60,
-            amountGrams = 35,
+            portionLevel = 35,
             isOneTime = true,
             startDateEpochDay = selectedDay
         )
@@ -67,7 +67,7 @@ class FeedingReminderPlannerTest {
 
     @Test fun aNewChallengeLessThanThirtyMinutesAwayGetsOneImmediateNotice() {
         val now = calendar(2026, Calendar.JUNE, 18, 15, 10).timeInMillis
-        val schedule = FeedingScheduleEntity(id = 1, timeMinutes = 15 * 60 + 30, amountGrams = 40)
+        val schedule = FeedingScheduleEntity(id = 1, timeMinutes = 15 * 60 + 30, portionLevel = 40)
         val planned = FeedingReminderPlanner.nextToNotify(schedule, now, null, zone)
         assertEquals(now, planned.reminderAtEpochMillis)
         assertEquals(calendar(2026, Calendar.JUNE, 18, 15, 30).timeInMillis, planned.scheduledAtEpochMillis)
@@ -76,7 +76,7 @@ class FeedingReminderPlannerTest {
     @Test fun deliveredReminderIsNotRepeatedButHomeStillShowsTheUpcomingMeal() {
         val now = calendar(2026, Calendar.JUNE, 18, 15, 5).timeInMillis
         val mealAt = calendar(2026, Calendar.JUNE, 18, 15, 30).timeInMillis
-        val schedule = FeedingScheduleEntity(id = 1, timeMinutes = 15 * 60 + 30, amountGrams = 40)
+        val schedule = FeedingScheduleEntity(id = 1, timeMinutes = 15 * 60 + 30, portionLevel = 40)
         val nextNotice = FeedingReminderPlanner.nextToNotify(schedule, now, mealAt, zone)
         assertEquals(calendar(2026, Calendar.JUNE, 19, 15, 0).timeInMillis, nextNotice.reminderAtEpochMillis)
         assertEquals(mealAt, FeedingReminderPlanner.next(schedule, now, zone).scheduledAtEpochMillis)
@@ -85,7 +85,7 @@ class FeedingReminderPlannerTest {
     @Test fun deliveredOneTimeMealDoesNotScheduleAnotherNotice() {
         val now = calendar(2026, Calendar.JUNE, 18, 15, 5).timeInMillis
         val mealAt = calendar(2026, Calendar.JUNE, 18, 15, 30).timeInMillis
-        val schedule = FeedingScheduleEntity(timeMinutes = 15 * 60 + 30, amountGrams = 40,
+        val schedule = FeedingScheduleEntity(timeMinutes = 15 * 60 + 30, portionLevel = 40,
             isOneTime = true, startDateEpochDay = FeedingCalendarPlanner.dateEpochDay(2026, Calendar.JUNE, 18))
         assertThrows(IllegalStateException::class.java) {
             FeedingReminderPlanner.nextToNotify(schedule, now, mealAt, zone)
@@ -94,7 +94,7 @@ class FeedingReminderPlannerTest {
 
     @Test fun notificationIsAcceptedThirtyMinutesBeforeAndAcrossMidnight() {
         val mealAt = calendar(2026, Calendar.JUNE, 19, 0, 15).timeInMillis
-        val schedule = FeedingScheduleEntity(timeMinutes = 15, amountGrams = 40, isOneTime = true,
+        val schedule = FeedingScheduleEntity(timeMinutes = 15, portionLevel = 40, isOneTime = true,
             startDateEpochDay = FeedingCalendarPlanner.dateEpochDay(2026, Calendar.JUNE, 19))
         assertTrue(FeedingReminderPlanner.canDeliver(schedule, mealAt, mealAt - 30 * 60_000, zone))
         assertFalse(FeedingReminderPlanner.canDeliver(schedule, mealAt, mealAt - 31 * 60_000, zone))
@@ -106,7 +106,7 @@ class FeedingReminderPlannerTest {
     @Test fun staleAlarmCannotNotifyAPausedEditedOrRescheduledChallenge() {
         val mealAt = calendar(2026, Calendar.JUNE, 18, 15, 30).timeInMillis
         val now = mealAt - 30 * 60_000
-        val schedule = FeedingScheduleEntity(timeMinutes = 15 * 60 + 30, amountGrams = 40)
+        val schedule = FeedingScheduleEntity(timeMinutes = 15 * 60 + 30, portionLevel = 40)
         assertFalse(FeedingReminderPlanner.canDeliver(schedule.copy(isActive = false), mealAt, now, zone))
         assertFalse(FeedingReminderPlanner.canDeliver(schedule.copy(timeMinutes = 16 * 60), mealAt, now, zone))
         assertFalse(FeedingReminderPlanner.canDeliver(schedule.copy(isOneTime = true,
@@ -132,7 +132,7 @@ class FeedingReminderPlannerTest {
         val mealAt = calendar(2026, Calendar.JUNE, 19, 0, 15).timeInMillis
         val now = calendar(2026, Calendar.JUNE, 18, 20, 0).timeInMillis
         for (lead in listOf(0, 15, 30, 60, 120)) {
-            val schedule = FeedingScheduleEntity(timeMinutes = 15, amountGrams = null, portionLevel = 50,
+            val schedule = FeedingScheduleEntity(timeMinutes = 15, portionLevel = 50,
                 notificationLeadMinutes = lead, isOneTime = true,
                 startDateEpochDay = FeedingCalendarPlanner.dateEpochDay(2026, Calendar.JUNE, 19))
             assertEquals(mealAt - lead * 60_000L, FeedingReminderPlanner.next(schedule, now, zone).reminderAtEpochMillis)

@@ -7,7 +7,7 @@ import java.util.TimeZone
 
 class AutomaticFeedingPlanTest {
     private val zone = TimeZone.getTimeZone("America/Lima")
-    private val meal = FeedingScheduleEntity(id = 1, timeMinutes = 12 * 60, amountGrams = null, portionLevel = 50)
+    private val meal = FeedingScheduleEntity(id = 1, timeMinutes = 12 * 60, portionLevel = 50)
 
     @Test fun timingUsesTheMealTimeAndPortionNotTheChallengeAdvance() {
         val plan = AutomaticFeedingPlan.from(listOf(meal), 3000, zone)
@@ -24,12 +24,12 @@ class AutomaticFeedingPlanTest {
         assertTrue(AutomaticFeedingPlan.from(emptyList(), 3000, zone).rules.isEmpty())
     }
 
-    @Test fun overlappingRulesAndLegacyWeightsAreNotArmed() {
+    @Test fun overlappingRulesAndUnconfiguredPortionsAreNotArmed() {
         assertThrows(IllegalArgumentException::class.java) {
             AutomaticFeedingPlan.from(listOf(meal, meal.copy(id = 2)), 3000, zone)
         }
         assertThrows(IllegalArgumentException::class.java) {
-            AutomaticFeedingPlan.from(listOf(meal.copy(portionLevel = null, amountGrams = 40)), 3000, zone)
+            AutomaticFeedingPlan.from(listOf(meal.copy(portionLevel = null)), 3000, zone)
         }
     }
 

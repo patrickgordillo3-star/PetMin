@@ -15,7 +15,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class AutomaticFeedingViewModelTest {
     private val stores = mutableListOf<ViewModelStore>()
-    private val meal = FeedingScheduleEntity(id = 1, timeMinutes = 720, amountGrams = null, portionLevel = 50)
+    private val meal = FeedingScheduleEntity(id = 1, timeMinutes = 720, portionLevel = 50)
     @Before fun setup() { Dispatchers.setMain(UnconfinedTestDispatcher()) }
     @After fun cleanup() { stores.forEach { it.clear() }; Dispatchers.resetMain() }
     private fun vm(rows: MutableStateFlow<List<FeedingScheduleEntity>>, mqtt: Fake): AutomaticFeedingViewModel =

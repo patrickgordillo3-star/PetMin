@@ -11,7 +11,7 @@ import com.tecsup.petmin.data.dispenser.DispenserConfigEntity
 
 @Database(
     entities = [PetProfileEntity::class, FeedingScheduleEntity::class, DispenserConfigEntity::class, FeedingOccurrenceEntity::class],
-    version = 9,
+    version = 10,
     exportSchema = false
 )
 abstract class PetMinDatabase : RoomDatabase() {
@@ -93,6 +93,23 @@ abstract class PetMinDatabase : RoomDatabase() {
             }
         }
 
+        /** Remove the retired measurement columns; preserve IDs, progress and explicitly chosen portions.
+         * Routines without a valid visual portion remain paused until an adult adjusts them. */
+        val MIGRATION_9_10: Migration = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE `feeding_schedules_v10` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `timeMinutes` INTEGER NOT NULL, `isActive` INTEGER NOT NULL DEFAULT 1, `petId` INTEGER, `notificationLeadMinutes` INTEGER NOT NULL DEFAULT 30, `createdAtEpochMillis` INTEGER NOT NULL DEFAULT 0, `updatedAtEpochMillis` INTEGER NOT NULL DEFAULT 0, `name` TEXT NOT NULL DEFAULT 'Comida', `daysOfWeekMask` INTEGER NOT NULL DEFAULT 127, `startDateEpochDay` INTEGER, `endDateEpochDay` INTEGER, `isOneTime` INTEGER NOT NULL DEFAULT 0, `portionLevel` INTEGER)")
+                db.execSQL("INSERT INTO `feeding_schedules_v10` (`id`, `timeMinutes`, `isActive`, `petId`, `notificationLeadMinutes`, `createdAtEpochMillis`, `updatedAtEpochMillis`, `name`, `daysOfWeekMask`, `startDateEpochDay`, `endDateEpochDay`, `isOneTime`, `portionLevel`) SELECT `id`, `timeMinutes`, CASE WHEN `portionLevel` BETWEEN 1 AND 100 THEN `isActive` ELSE 0 END, `petId`, `notificationLeadMinutes`, `createdAtEpochMillis`, `updatedAtEpochMillis`, `name`, `daysOfWeekMask`, `startDateEpochDay`, `endDateEpochDay`, `isOneTime`, CASE WHEN `portionLevel` BETWEEN 1 AND 100 THEN `portionLevel` ELSE NULL END FROM `feeding_schedules`")
+                db.execSQL("UPDATE sqlite_sequence SET seq = MAX(seq, COALESCE((SELECT seq FROM sqlite_sequence WHERE name = 'feeding_schedules'), 0)) WHERE name = 'feeding_schedules_v10'")
+                db.execSQL("DROP TABLE `feeding_schedules`")
+                db.execSQL("ALTER TABLE `feeding_schedules_v10` RENAME TO `feeding_schedules`")
+                db.execSQL("CREATE TABLE `feeding_occurrences_v10` (`occurrenceId` TEXT NOT NULL, `scheduleId` INTEGER NOT NULL, `scheduledAtEpochMillis` INTEGER NOT NULL, `feedingStatus` TEXT NOT NULL, `missionStatus` TEXT NOT NULL, `questionCount` INTEGER NOT NULL, `correctAnswers` INTEGER NOT NULL, `completedAtEpochMillis` INTEGER, `pointsAwarded` INTEGER NOT NULL, `updatedAtEpochMillis` INTEGER NOT NULL, `portionLevel` INTEGER, `questionsSnapshot` TEXT, PRIMARY KEY(`occurrenceId`))")
+                db.execSQL("INSERT INTO `feeding_occurrences_v10` (`occurrenceId`, `scheduleId`, `scheduledAtEpochMillis`, `feedingStatus`, `missionStatus`, `questionCount`, `correctAnswers`, `completedAtEpochMillis`, `pointsAwarded`, `updatedAtEpochMillis`, `portionLevel`, `questionsSnapshot`) SELECT `occurrenceId`, `scheduleId`, `scheduledAtEpochMillis`, `feedingStatus`, `missionStatus`, `questionCount`, `correctAnswers`, `completedAtEpochMillis`, `pointsAwarded`, `updatedAtEpochMillis`, `portionLevel`, `questionsSnapshot` FROM `feeding_occurrences`")
+                db.execSQL("DROP TABLE `feeding_occurrences`")
+                db.execSQL("ALTER TABLE `feeding_occurrences_v10` RENAME TO `feeding_occurrences`")
+                db.execSQL("CREATE UNIQUE INDEX `index_feeding_occurrences_scheduleId_scheduledAtEpochMillis` ON `feeding_occurrences` (`scheduleId`, `scheduledAtEpochMillis`)")
+            }
+        }
+
         private val instances = mutableMapOf<String, PetMinDatabase>()
 
         fun getInstance(context: Context): PetMinDatabase = synchronized(this) {
@@ -101,7 +118,7 @@ abstract class PetMinDatabase : RoomDatabase() {
                 context.applicationContext,
                 PetMinDatabase::class.java,
                 name
-            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9).build() }
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10).build() }
         }
     }
 }

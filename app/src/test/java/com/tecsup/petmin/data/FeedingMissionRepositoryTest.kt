@@ -14,7 +14,7 @@ class FeedingMissionRepositoryTest {
     @Test fun firstCompletionAwardsTenPointsAndRepeatedCompletionAwardsNone() = runTest {
         val dao = InMemoryFeedingOccurrenceDao()
         val repository = FeedingMissionRepository(dao)
-        val occurrence = FeedingOccurrenceEntity("12_1000", 12, 1000L, 45)
+        val occurrence = FeedingOccurrenceEntity("12_1000", 12, 1000L, portionLevel = 45)
         repository.startMission(occurrence)
 
         assertFalse(repository.completeMission(occurrence.occurrenceId, correctAnswers = 4, completedAt = 2000L))
@@ -29,7 +29,7 @@ class FeedingMissionRepositoryTest {
     @Test fun missionProgressAndCompletionPersistInTheOccurrenceRow() = runTest {
         val dao = InMemoryFeedingOccurrenceDao()
         val repository = FeedingMissionRepository(dao)
-        val started = repository.startMission(FeedingOccurrenceEntity("7_900", 7, 900L, 35))
+        val started = repository.startMission(FeedingOccurrenceEntity("7_900", 7, 900L, portionLevel = 35))
 
         assertEquals("IN_PROGRESS", started.missionStatus)
         assertTrue(repository.recordCorrectAnswer(started.occurrenceId, 2))
@@ -45,8 +45,8 @@ class FeedingMissionRepositoryTest {
         val tuesdayAt = mondayAt + 24 * 60 * 60 * 1000L
         val mondayId = FeedingOccurrenceEntity.idFor(3, mondayAt)
         val tuesdayId = FeedingOccurrenceEntity.idFor(3, tuesdayAt)
-        repository.startMission(FeedingOccurrenceEntity(mondayId, 3, mondayAt, 40))
-        repository.startMission(FeedingOccurrenceEntity(tuesdayId, 3, tuesdayAt, 40))
+        repository.startMission(FeedingOccurrenceEntity(mondayId, 3, mondayAt, portionLevel = 40))
+        repository.startMission(FeedingOccurrenceEntity(tuesdayId, 3, tuesdayAt, portionLevel = 40))
 
         assertTrue(repository.completeMission(mondayId, 5, 11_000L))
         assertTrue(repository.completeMission(tuesdayId, 5, 21_000L))

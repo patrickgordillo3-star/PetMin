@@ -20,14 +20,13 @@ class WidgetMealRepositoryTest {
     }.timeInMillis
     private val day = com.tecsup.petmin.data.FeedingCalendarPlanner.localDateEpochDay(now, zone)
     private val meal = FeedingScheduleEntity(id = 1, timeMinutes = 13 * 60,
-        amountGrams = null, portionLevel = 63, name = "Prueba de widget")
+        portionLevel = 63, name = "Prueba de widget")
 
     @Test fun chronologicalSelectionComparesActualDatesRatherThanClockTimes() {
         val tomorrow = meal.copy(id = 2, timeMinutes = 8 * 60, startDateEpochDay = day + 1)
         val selected = WidgetMealRepository.nextMeal(listOf(tomorrow, meal), now, zone)!!
         assertEquals(1L, selected.schedule.id)
         assertEquals(63, selected.schedule.portionLevel)
-        assertNull(selected.schedule.amountGrams)
     }
 
     @Test fun pausedAndExpiredSingleMealsDoNotHideTheNextActiveMeal() {

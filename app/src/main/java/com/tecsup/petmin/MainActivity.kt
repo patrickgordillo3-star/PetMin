@@ -365,8 +365,7 @@ private fun PetMinApp(
             title = { Text("Cuenta de la familia", fontWeight = FontWeight.Bold, color = PetText) },
             text = {
                 Text(
-                    "$accountEmail\n\nLos perfiles y horarios de esta cuenta se guardan en este teléfono. Al cerrar sesión se ocultarán tus datos y se pausarán sus avisos locales. La programación ya confirmada en el ESP32 permanece en la placa.",
-                    color = PetSecondaryText
+                    "$accountEmail",
                 )
             },
             confirmButton = {
@@ -413,7 +412,6 @@ private fun PetMinApp(
                 learnViewModel.startMission(
                     meal.schedule.id,
                     meal.scheduledAtEpochMillis,
-                    meal.schedule.amountGrams,
                     meal.schedule.portionLevel,
                     meal.schedule.notificationLeadMinutes
                 )
@@ -452,7 +450,7 @@ private fun PetMinApp(
                         selected = PetTab.Game
                         showDispenserConfig = false
                         if (currentMission?.occurrenceId != occurrenceId || currentMission.missionStatus == "COMPLETED") {
-                            learnViewModel.startMission(meal.schedule.id, meal.scheduledAtEpochMillis, meal.schedule.amountGrams, meal.schedule.portionLevel, meal.schedule.notificationLeadMinutes)
+                            learnViewModel.startMission(meal.schedule.id, meal.scheduledAtEpochMillis, meal.schedule.portionLevel, meal.schedule.notificationLeadMinutes)
                         }
                     },
                     icon = { Icon(Icons.Filled.SportsEsports, contentDescription = null) },
@@ -709,7 +707,6 @@ private fun ScreenContent(
                 onDraftActiveChange = feedingViewModel::updateDraftActive,
                 onNameChange = feedingViewModel::updateName,
                 onTimeChange = feedingViewModel::updateTime,
-                onAmountChange = feedingViewModel::updateAmount,
                 onPortionChange = feedingViewModel::updatePortion,
                 onAdvanceChange = feedingViewModel::updateChallengeAdvance,
                 onWeekdayToggle = feedingViewModel::toggleWeekday,
@@ -1035,7 +1032,6 @@ private fun FeedingScreen(
     onDraftActiveChange: (Boolean) -> Unit,
     onNameChange: (String) -> Unit,
     onTimeChange: (String) -> Unit,
-    onAmountChange: (String) -> Unit,
     onPortionChange: (Int) -> Unit,
     onAdvanceChange: (Int) -> Unit,
     onWeekdayToggle: (Int) -> Unit,
@@ -1060,62 +1056,13 @@ private fun FeedingScreen(
     var pendingDelete by remember { mutableStateOf<FeedingScheduleEntity?>(null) }
     var showAdultControls by rememberSaveable { mutableStateOf(false) }
 
-    MascotHeroCard(
-        "Rutinas con cariño",
-        "El reto abre antes de comer. Juega con tu familia: la comida conserva su propio horario.",
-        PetMint, DogMood.Neutral
+    Text(
+        text = "Rutinas con cariño",
+        style = MaterialTheme.typography.headlineSmall,
+        fontWeight = FontWeight.Bold,
+        color = PetText
     )
 
-    ContentCard(containerColor = if (automaticState.confirmed) PetMint else PetPeach) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text("Programación del dispensador", style = MaterialTheme.typography.titleMedium, color = PetText, fontWeight = FontWeight.Bold)
-            Surface(shape = CircleShape, color = Color.White.copy(alpha = 0.85f)) {
-                Text(
-                    if (automaticState.confirmed) "Sincronizado" else "Pendiente",
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (automaticState.confirmed) QuizCorrect else PetBlue,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        }
-        Text(
-            if (automaticState.confirmed) "Revisa la confirmación del plan y la compatibilidad del ESP32 con apertura por reto."
-            else "Pide a un adulto que revise la confirmación de los horarios en los ajustes.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = PetText
-        )
-        if (showAdultControls) {
-            Text(automaticState.message, style = MaterialTheme.typography.bodyMedium, color = PetSecondaryText)
-            if (automaticState.canSync) {
-                Button(
-                    onClick = onSyncAutomatic,
-                    shape = RoundedCornerShape(50.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = PetBlue, contentColor = Color.White)
-                ) {
-                    Text("Confirmar y sincronizar horarios", fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-        if (showAdultControls && lastAutoAt != null) {
-            val at = SimpleDateFormat("dd/MM hh:mm a", LocalConfiguration.current.locales[0]).format(
-                Date(lastAutoAt * 1000)
-            )
-            Text(
-                "Último intento programado ($at): " + when (lastAutoStatus) {
-                    "applied" -> "el dispositivo confirmó la orden; revisa el plato, no se midió alimento."
-                    "skipped" -> "el ESP32 informó que no aplicó la apertura."
-                    else -> "resultado no confirmado."
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = PetSecondaryText
-            )
-        }
-    }
     (state.loadErrorMessage ?: state.historyErrorMessage)?.let { message ->
         FeedbackText(message, isError = true)
         OutlinedButton(onClick = onRetryLoad, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) { Text("Reintentar carga") }
@@ -1157,7 +1104,7 @@ private fun FeedingScreen(
             }
             Surface(shape = RoundedCornerShape(14.dp), color = Color.White) {
                 Text(
-                    if (dailySummary.hasVisualPortions) "A ojo" else "${dailySummary.activeScheduledGrams} g",
+                    if (dailySummary.hasVisualPortions) "A ojo" else "Sin ajustar",
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                     style = MaterialTheme.typography.titleMedium,
                     color = PetBlue,
@@ -1245,7 +1192,6 @@ private fun FeedingScreen(
             state = state,
             onNameChange = onNameChange,
             onTimeChange = onTimeChange,
-            onAmountChange = onAmountChange,
             onPortionChange = onPortionChange,
             onAdvanceChange = onAdvanceChange,
             onWeekdayToggle = onWeekdayToggle,
@@ -1427,7 +1373,7 @@ private fun CalendarMealCard(
                 }
                 Text(schedule.name, style = MaterialTheme.typography.titleMedium, color = PetText, fontWeight = FontWeight.Bold)
                 Text(
-                    "${VisualPortion.description(schedule.amountGrams, schedule.portionLevel)} · ${if (schedule.isOneTime) "Comida única" else "Cada " + formatWeekdays(schedule.daysOfWeekMask)}",
+                    "${VisualPortion.description(schedule.portionLevel)} · ${if (schedule.isOneTime) "Comida única" else "Cada " + formatWeekdays(schedule.daysOfWeekMask)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = PetSecondaryText
                 )
@@ -1482,7 +1428,6 @@ private fun FeedingScheduleBottomSheet(
     state: FeedingUiState,
     onNameChange: (String) -> Unit,
     onTimeChange: (String) -> Unit,
-    onAmountChange: (String) -> Unit,
     onPortionChange: (Int) -> Unit,
     onAdvanceChange: (Int) -> Unit,
     onWeekdayToggle: (Int) -> Unit,
@@ -1603,7 +1548,6 @@ private fun FeedingScheduleBottomSheet(
                 }
             }
             VisualPortionSelector(state.portionLevel, onPortionChange, title = "Porción de esta comida")
-            if (state.portionLevel == null && state.amountGrams.isNotBlank()) Text("Registro anterior: ${state.amountGrams} g. Elige una porción para cambiarlo a cantidad visual.", style = MaterialTheme.typography.bodySmall)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(if (state.draftIsActive) "Rutina activa" else "Rutina pausada", style = MaterialTheme.typography.bodyMedium, color = PetText)
                 Switch(checked = state.draftIsActive, onCheckedChange = onDraftActiveChange)
@@ -1690,7 +1634,7 @@ private fun FeedingPlanBottomSheet(
                     ContentCard(containerColor = Color.White) {
                         Text("Tu plan actual", style = MaterialTheme.typography.titleMedium, color = PetText, fontWeight = FontWeight.Bold)
                         state.schedules.sortedBy { it.timeMinutes }.forEach { schedule ->
-                            Text("${formatTime(schedule.timeMinutes)} · ${schedule.name} · ${VisualPortion.description(schedule.amountGrams, schedule.portionLevel)} · ${if (schedule.isActive) "Activa" else "Pausada"}", style = MaterialTheme.typography.bodyMedium, color = PetSecondaryText)
+                            Text("${formatTime(schedule.timeMinutes)} · ${schedule.name} · ${VisualPortion.description(schedule.portionLevel)} · ${if (schedule.isActive) "Activa" else "Pausada"}", style = MaterialTheme.typography.bodyMedium, color = PetSecondaryText)
                         }
                         Button(onClick = onAddExisting, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(50.dp), colors = ButtonDefaults.buttonColors(containerColor = PetBlue)) { Text("Añadir otra comida", fontWeight = FontWeight.Bold) }
                         OutlinedButton(onClick = onEditPlan, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp), shape = RoundedCornerShape(18.dp)) { Text("Editar plan", fontWeight = FontWeight.Bold) }
@@ -1859,8 +1803,7 @@ private fun PlanMealEditorCard(
                 }
             }
             ChallengeAdvanceSelector(draft.notificationLeadMinutes) { minutes -> onChange { copy(notificationLeadMinutes = minutes) } }
-            VisualPortionSelector(draft.portionLevel, { level -> onChange { copy(portionLevel = level, amountGrams = "") } }, title = "Porción de esta comida")
-            if (draft.portionLevel == null && draft.amountGrams.isNotBlank()) Text("Registro anterior: ${draft.amountGrams} g. Elige una porción para actualizarlo.", style = MaterialTheme.typography.bodySmall)
+            VisualPortionSelector(draft.portionLevel, { level -> onChange { copy(portionLevel = level) } }, title = "Porción de esta comida")
             TextButton(onClick = { onChange { copy(advancedOpen = !advancedOpen) } }) {
                 Text(if (draft.advancedOpen) "Ocultar opciones avanzadas" else "Opciones avanzadas")
             }

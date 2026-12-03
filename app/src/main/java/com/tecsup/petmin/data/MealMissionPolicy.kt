@@ -22,11 +22,10 @@ object MealMissionPolicy {
 
     fun isEligible(mission: FeedingOccurrenceEntity, schedules: List<FeedingScheduleEntity>, now: Long): Boolean =
         mission.missionStatus == "COMPLETED" && mission.correctAnswers == 5 && mission.questionCount == 5 &&
-            ((mission.portionLevel != null && VisualPortion.isValid(mission.portionLevel) && mission.amountGrams == null) ||
-                (mission.portionLevel == null && mission.amountGrams?.let { it in 1..5000 } == true)) &&
+            (mission.portionLevel != null && VisualPortion.isValid(mission.portionLevel)) &&
             challengeMeals(schedules, now).any {
                 it.schedule.id == mission.scheduleId && it.scheduledAtEpochMillis == mission.scheduledAtEpochMillis &&
                     now <= it.scheduledAtEpochMillis + 30_000 &&
-                    it.schedule.amountGrams == mission.amountGrams && it.schedule.portionLevel == mission.portionLevel
+                    it.schedule.portionLevel == mission.portionLevel
             }
 }

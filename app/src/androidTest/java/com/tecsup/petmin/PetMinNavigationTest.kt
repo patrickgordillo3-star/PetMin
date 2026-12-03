@@ -206,7 +206,6 @@ class PetMinNavigationTest {
                 com.tecsup.petmin.data.auth.AccountStorage.activeUid(activity))
             putExtra(com.tecsup.petmin.data.PetMinReminderScheduler.EXTRA_SCHEDULE_ID, Long.MAX_VALUE)
             putExtra(com.tecsup.petmin.data.PetMinReminderScheduler.EXTRA_MISSION_SCHEDULED_AT, scheduledAt)
-            putExtra(com.tecsup.petmin.data.PetMinReminderScheduler.EXTRA_MISSION_AMOUNT_GRAMS, 1)
         }
         composeRule.runOnUiThread {
             androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()

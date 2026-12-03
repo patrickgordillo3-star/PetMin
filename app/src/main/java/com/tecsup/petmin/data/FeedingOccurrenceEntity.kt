@@ -10,7 +10,6 @@ data class FeedingOccurrenceEntity(
     @PrimaryKey val occurrenceId: String,
     val scheduleId: Long,
     val scheduledAtEpochMillis: Long,
-    val amountGrams: Int?,
     val feedingStatus: String = "PLANNED",
     val missionStatus: String = "PENDING",
     val questionCount: Int = 5,

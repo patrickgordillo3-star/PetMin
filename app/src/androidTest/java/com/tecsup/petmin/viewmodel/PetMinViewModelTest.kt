@@ -44,18 +44,18 @@ class PetMinViewModelTest {
                 await { profileViewModel.uiState.first { it.profile == null && it.noticeMessage == "Perfil eliminado." } }
 
                 feedingViewModel.updateTime("08:30")
-                feedingViewModel.updateAmount("45")
+                feedingViewModel.updatePortion(45)
                 feedingViewModel.saveSchedule()
                 val savedSchedules = await { feedingViewModel.uiState.first { it.schedules.size == 1 } }
                 val savedSchedule = savedSchedules.schedules.single()
                 assertEquals(8 * 60 + 30, savedSchedule.timeMinutes)
-                assertEquals(45, savedSchedule.amountGrams)
+                assertEquals(45, savedSchedule.portionLevel)
 
                 feedingViewModel.beginEditing(savedSchedule)
-                feedingViewModel.updateAmount("60")
+                feedingViewModel.updatePortion(60)
                 feedingViewModel.saveSchedule()
                 val editedSchedules = await {
-                    feedingViewModel.uiState.first { it.schedules.singleOrNull()?.amountGrams == 60 }
+                    feedingViewModel.uiState.first { it.schedules.singleOrNull()?.portionLevel == 60 }
                 }
                 assertEquals(savedSchedule.id, editedSchedules.schedules.single().id)
 
@@ -70,8 +70,8 @@ class PetMinViewModelTest {
                 feedingViewModel.chooseMealCount(2)
                 val firstMeal = feedingViewModel.uiState.value.planMeals[0]
                 val secondMeal = feedingViewModel.uiState.value.planMeals[1]
-                feedingViewModel.updatePlanMeal(firstMeal.draftId) { copy(name = "Primera comida", time = "08:00", amountGrams = "40") }
-                feedingViewModel.updatePlanMeal(secondMeal.draftId) { copy(name = "Segunda comida", time = "19:00", amountGrams = "50") }
+                feedingViewModel.updatePlanMeal(firstMeal.draftId) { copy(name = "Primera comida", time = "08:00", portionLevel = 40) }
+                feedingViewModel.updatePlanMeal(secondMeal.draftId) { copy(name = "Segunda comida", time = "19:00", portionLevel = 50) }
                 feedingViewModel.saveMealPlan()
                 val savedPlan = await { feedingViewModel.uiState.first { it.schedules.size == 2 && !it.isPlanOpen } }
                 assertEquals(setOf("Primera comida", "Segunda comida"), savedPlan.schedules.map { it.name }.toSet())

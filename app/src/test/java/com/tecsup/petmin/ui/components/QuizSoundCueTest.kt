@@ -22,7 +22,7 @@ class QuizSoundCueTest {
     }
 
     @Test fun missionCelebratesOnlyAfterCompletionIsSaved() {
-        val mission = FeedingOccurrenceEntity("test", 1, 1000, null, missionStatus = "IN_PROGRESS")
+        val mission = FeedingOccurrenceEntity("test", 1, 1000, missionStatus = "IN_PROGRESS")
         assertNull(quizSoundCue(finished.copy(mission = mission, missionSaving = true)))
         assertNull(quizSoundCue(finished.copy(mission = mission, missionSaveError = "Error de guardado")))
         assertEquals(QuizSoundCue.COMPLETE, quizSoundCue(finished.copy(mission = mission.copy(missionStatus = "COMPLETED"))))

@@ -1,16 +1,28 @@
 # Porciones visuales ajustables
 
+## Modalidad única de porciones visuales (2 de diciembre de 2026)
+
+Se retiraron los campos de medición anteriores del modelo, formularios, ViewModels, validaciones, misiones, calendario, notificaciones, intents y widget. Las entidades Room solo conservan `portionLevel` para la porción. La interfaz usa Poca, Media, Mucha y el nivel visual ajustable; el servo continúa controlándose por duración de apertura.
+
+La migración v9→v10 elimina las columnas retiradas, conserva el historial educativo y los intentos del servo y mantiene la secuencia de identificadores incluso si se eliminaron comidas. Las rutinas antiguas sin una porción visual válida quedan pausadas. Para activarlas, hay que editarlas, elegir una porción y revisar la confirmación del plan en el ESP32. No se asignan niveles a partir de las mediciones anteriores. Las referencias al esquema anterior se mantienen únicamente en las migraciones históricas y sus pruebas de actualización.
+
+Archivos principales: `MainActivity.kt`; `FeedingScheduleEntity.kt`, `FeedingOccurrenceEntity.kt`, `PetMinDatabase.kt`; `FeedingScheduleValidator.kt`, `FeedingCalendarPlanner.kt`, `MealMissionPolicy.kt`, `VisualPortion.kt`; `FeedingViewModel.kt`, `LearnViewModel.kt`; `PetMinReminderScheduler.kt`, `AutomaticFeedingPlan.kt` y `PetMinHomeWidget.kt`. Se adaptaron las pruebas unitarias y de persistencia y el comprobador SQLite `tools/validation/check_visual_portion_migration.py`.
+
+La comprobación SQLite valida tanto bases pobladas como vacías, el retiro de columnas, la conservación de porciones y datos, identificadores crecientes, índice único, reservas y progreso. La prueba física y la ejecución de las pruebas instrumentadas requieren un dispositivo; compilar estas pruebas no equivale a ejecutarlas.
+
+Verificación de esta entrega: 207 pruebas unitarias aprobadas, APK debug y pruebas instrumentadas compilados; lint sin errores y con 35 advertencias. Migraciones SQLite 1→10 verificadas contra el esquema generado por Room. APK: `build/apk/PetMin-porciones-visuales-debug.apk`. No se instaló en el teléfono ni se enviaron órdenes al servo.
+
 ## Uso
 
-En Comidas → Ajustes para adultos → Programar comida, cada comida incluye **Porción de esta comida**. Se puede elegir Poca, Media o Mucha y afinar la selección con el deslizador. El interior del comedero de mascota, con cuerpo celeste y huellita, se sombrea en marrón con textura de croquetas según la selección; ese sombreado también aparece en la tarjeta de la comida guardada en la agenda. Se puede revisar y cambiar al editar la rutina. El plato es una ilustración orientativa: no representa gramos, alimento medido ni una ración veterinaria recomendada.
+En Comidas → Ajustes para adultos → Programar comida, cada comida incluye **Porción de esta comida**. Se puede elegir Poca, Media o Mucha y afinar la selección con el deslizador. El interior del comedero de mascota, con cuerpo celeste y huellita, se sombrea en marrón con textura de croquetas según la selección; ese sombreado también aparece en la tarjeta de la comida guardada en la agenda. Se puede revisar y cambiar al editar la rutina. El plato es una ilustración orientativa: no representa alimento medido ni una ración veterinaria recomendada.
 
-La porción se guarda con cada rutina. El calendario muestra su etiqueta y nivel; si hay porciones visuales, el resumen no presenta un total de gramos como si todas las comidas estuvieran pesadas. Los registros anteriores en gramos se conservan como registros anteriores y pueden convertirse al elegir una porción visual.
+La porción se guarda con cada rutina. El calendario y el widget muestran su etiqueta y nivel. El resumen indica «A ojo» o «Sin ajustar». La app solo admite porciones visuales; una rutina sin ajustar debe editarse antes de activarla.
 
 En Configuración del dispensador, **Ajustar la porción a ojo** permite elegir un nivel para una prueba manual. Antes de confirmar, una persona adulta debe comprobar el mecanismo y observar el plato. Guardar un plan o mover el deslizador no envía órdenes. La prueba requiere telemetría real y firmware compatible; no se habilita sin esos datos. Probar un nivel no lo asigna automáticamente a las rutinas: se elige y guarda en cada comida.
 
 ## Significado del nivel
 
-El nivel 1–100 regula una fracción del tiempo máximo de apertura informado por la placa, no un porcentaje de alimento ni del plato. Los botones usan niveles 25, 50 y 100; el deslizador permite ajustar los puntos intermedios. La salida real depende del mecanismo y del alimento, por lo que se ajusta observándola. No existe conversión a gramos.
+El nivel 1–100 regula una fracción del tiempo máximo de apertura informado por la placa, no un porcentaje de alimento ni del plato. Los botones usan niveles 25, 50 y 100; el deslizador permite ajustar los puntos intermedios. La salida real depende del mecanismo y del alimento, por lo que se ajusta observándola. El nivel no se convierte en una medición de alimento.
 
 El comando usa `openDurationMs = max(1, floor(maxOpenMs × nivel / 100))`. Android admite un máximo de 3000 ms, que coincide con el límite ya existente en el sketch. La duración enviada es una solicitud de temporización; el movimiento físico y la latencia deben verificarse en la placa. No se modificaron los GPIO ni los ángulos de `servo_config.h`.
 
@@ -25,7 +37,7 @@ El comando usa `openDurationMs = max(1, floor(maxOpenMs × nivel / 100))`. Andro
 
 ## Persistencia
 
-Room pasa de v7 a v8 mediante migración explícita. Se conserva la información anterior de horarios, recurrencias, puntos, progreso e intentos del servo. `amountGrams` permite NULL y se añade `portionLevel` tanto a rutinas como a ocurrencias. Una porción visual usa `amountGrams = NULL`: no se guarda cero ni un peso calculado como sustituto de una medición.
+Room v10 retira las columnas antiguas de medición de rutinas y ocurrencias. Las migraciones históricas se conservan para abrir instalaciones anteriores. La actualización mantiene horarios, identificadores, recurrencias, puntos, progreso e intentos del servo. No convierte valores antiguos en porciones: las rutinas sin un nivel visual válido quedan pausadas hasta que una persona adulta las ajuste. Se preserva también la secuencia de identificadores para evitar reutilizar una comida eliminada.
 
 La verificación SQLite del equipo se ejecuta con:
 
@@ -79,4 +91,4 @@ El texto del selector aclara que la porción ajusta el tiempo de apertura del se
 
 Verificación del comedero con huellita: compilación debug y APK de pruebas correctos; 101 pruebas unitarias sin fallos; prueba instrumentada del selector aprobada en Z2469N (Android 15), incluidos tonos marrones, área sombreada creciente y control circular. Lint terminó sin errores, con 36 advertencias existentes. No se modificó ni cargó el firmware en este ajuste visual; la validación física del tiempo de apertura sigue pendiente.
 
-La apertura automática ahora usa la porción del plan confirmado en el ESP32, a la hora guardada de cada comida. El reto abre con anticipación y no solicita ni adelanta la apertura. Consulta [el flujo actualizado](juego-servo.md); los apartados de verificación anteriores corresponden a las etapas históricas del diseño.
+La apertura automática ahora usa la porción del plan confirmado en el ESP32, a la hora guardada de cada comida. Completar el reto dentro de su período permitido puede solicitar la apertura anticipada; el respaldo por horario comparte la misma reserva para no repetir esa comida. Consulta [el flujo actualizado](juego-servo.md); los apartados de verificación anteriores corresponden a las etapas históricas del diseño.

@@ -25,6 +25,25 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class FeedingViewModelTest {
+    @Test fun migratedRoutineCannotBeActivatedUntilItsVisualPortionIsChosen() = runTest {
+        dao = ScheduleDao()
+        scheduler = FakeReminderScheduler(canSchedule = true)
+        val pending = FeedingScheduleEntity(id = 7, timeMinutes = 720, isActive = false)
+        dao.schedules.value = listOf(pending)
+        val vm = viewModel()
+        vm.setScheduleActive(pending, true)
+        advanceUntilIdle()
+        assertFalse(dao.schedules.value.single().isActive)
+        assertTrue(vm.uiState.value.errorMessage!!.contains("porción visual"))
+        vm.beginEditing(pending)
+        vm.updatePortion(45)
+        vm.saveSchedule()
+        advanceUntilIdle()
+        vm.setScheduleActive(dao.schedules.value.single(), true)
+        advanceUntilIdle()
+        assertTrue(dao.schedules.value.single().isActive)
+        assertEquals(45, dao.schedules.value.single().portionLevel)
+    }
     private lateinit var dao: ScheduleDao
     private lateinit var scheduler: FakeReminderScheduler
 
@@ -36,7 +55,7 @@ class FeedingViewModelTest {
         scheduler = FakeReminderScheduler(canSchedule = false)
         val viewModel = viewModel()
         viewModel.updateTime("15:30")
-        viewModel.updateAmount("45")
+        viewModel.updatePortion(45)
 
         viewModel.saveSchedule()
         advanceUntilIdle()
@@ -82,7 +101,7 @@ class FeedingViewModelTest {
     }
 
     @Test fun addsOneMealToAnExistingPlanWithoutChangingExistingRows() = runTest {
-        val original = FeedingScheduleEntity(id = 3, timeMinutes = 8 * 60, amountGrams = 40, name = "Desayuno")
+        val original = FeedingScheduleEntity(id = 3, timeMinutes = 8 * 60, portionLevel = 40, name = "Desayuno")
         dao = ScheduleDao().apply { schedules.value = listOf(original) }
         scheduler = FakeReminderScheduler(canSchedule = true)
         val viewModel = viewModel()
@@ -98,27 +117,27 @@ class FeedingViewModelTest {
         val unchanged = dao.schedules.value.first { it.id == original.id }
         assertEquals(original.name, unchanged.name)
         assertEquals(original.timeMinutes, unchanged.timeMinutes)
-        assertEquals(original.amountGrams, unchanged.amountGrams)
+        assertEquals(original.portionLevel, unchanged.portionLevel)
         assertTrue(dao.schedules.value.any { it.name == "Otra comida" })
     }
 
     @Test fun editingPlanChangesOnlyEditedMealAndDuplicateTimeShowsNonBlockingWarning() = runTest {
-        val breakfast = FeedingScheduleEntity(id = 1, timeMinutes = 8 * 60, amountGrams = 40, name = "Desayuno")
-        val dinner = FeedingScheduleEntity(id = 2, timeMinutes = 19 * 60, amountGrams = 50, name = "Cena")
+        val breakfast = FeedingScheduleEntity(id = 1, timeMinutes = 8 * 60, portionLevel = 40, name = "Desayuno")
+        val dinner = FeedingScheduleEntity(id = 2, timeMinutes = 19 * 60, portionLevel = 50, name = "Cena")
         dao = ScheduleDao().apply { schedules.value = listOf(breakfast, dinner) }
         scheduler = FakeReminderScheduler(canSchedule = true)
         val viewModel = viewModel()
         viewModel.beginMealPlan()
         viewModel.editMealPlan()
         val breakfastDraft = viewModel.uiState.value.planMeals.first { it.scheduleId == breakfast.id }
-        viewModel.updatePlanMeal(breakfastDraft.draftId) { copy(time = "19:00", amountGrams = "42") }
+        viewModel.updatePlanMeal(breakfastDraft.draftId) { copy(time = "19:00", portionLevel = 42) }
         viewModel.saveMealPlan()
         advanceUntilIdle()
 
         assertEquals(2, dao.schedules.value.size)
-        assertEquals(42, dao.schedules.value.first { it.id == breakfast.id }.amountGrams)
+        assertEquals(42, dao.schedules.value.first { it.id == breakfast.id }.portionLevel)
         assertEquals(19 * 60, dao.schedules.value.first { it.id == breakfast.id }.timeMinutes)
-        assertEquals(50, dao.schedules.value.first { it.id == dinner.id }.amountGrams)
+        assertEquals(50, dao.schedules.value.first { it.id == dinner.id }.portionLevel)
         assertTrue(viewModel.uiState.value.planNoticeMessage.orEmpty().contains("puedes guardar"))
     }
 
@@ -149,7 +168,7 @@ class FeedingViewModelTest {
     }
 
     @Test fun pausingRoutineCancelsItsScheduledReminder() = runTest {
-        val schedule = FeedingScheduleEntity(id = 8, timeMinutes = 900, amountGrams = 50)
+        val schedule = FeedingScheduleEntity(id = 8, timeMinutes = 900, portionLevel = 50)
         dao = ScheduleDao().apply { schedules.value = listOf(schedule) }
         scheduler = FakeReminderScheduler(canSchedule = true)
         val viewModel = viewModel()
@@ -202,7 +221,7 @@ class FeedingViewModelTest {
         viewModel.updateOneTime(true)
         viewModel.updateName("Comida única")
         viewModel.updateTime("18:00")
-        viewModel.updateAmount("25")
+        viewModel.updatePortion(25)
         viewModel.saveSchedule()
         advanceUntilIdle()
 
@@ -221,10 +240,10 @@ class FeedingViewModelTest {
         val lunch = dao.schedules.value.first { it.name == "Almuerzo" }
 
         viewModel.beginEditing(breakfast)
-        viewModel.updateAmount("42")
+        viewModel.updatePortion(42)
         viewModel.saveSchedule()
         advanceUntilIdle()
-        assertEquals(42, dao.schedules.value.first { it.id == breakfast.id }.amountGrams)
+        assertEquals(42, dao.schedules.value.first { it.id == breakfast.id }.portionLevel)
         assertEquals(lunch, dao.schedules.value.first { it.id == lunch.id })
 
         viewModel.deleteSchedule(breakfast)
@@ -259,7 +278,7 @@ class FeedingViewModelTest {
         viewModel.updateOneTime(true)
         viewModel.updateName("Comida especial")
         viewModel.updateTime("12:00")
-        viewModel.updateAmount("60")
+        viewModel.updatePortion(60)
         viewModel.saveSchedule()
         advanceUntilIdle()
 
@@ -281,24 +300,24 @@ class FeedingViewModelTest {
         assertEquals(listOf(schedule.id), scheduler.cancelled)
     }
 
-    private suspend fun kotlinx.coroutines.test.TestScope.add(viewModel: FeedingViewModel, name: String, time: String, grams: String, days: Set<Int>) {
+    private suspend fun kotlinx.coroutines.test.TestScope.add(viewModel: FeedingViewModel, name: String, time: String, level: String, days: Set<Int>) {
         viewModel.beginNewSchedule()
         viewModel.updateName(name)
         viewModel.updateTime(time)
-        viewModel.updateAmount(grams)
+        viewModel.updatePortion(level.toInt())
         (viewModel.uiState.value.selectedWeekdays - days).forEach(viewModel::toggleWeekday)
         (days - viewModel.uiState.value.selectedWeekdays).forEach(viewModel::toggleWeekday)
         viewModel.saveSchedule()
         advanceUntilIdle()
     }
 
-    private fun fillPlanMeal(viewModel: FeedingViewModel, index: Int, name: String, time: String, grams: String) {
+    private fun fillPlanMeal(viewModel: FeedingViewModel, index: Int, name: String, time: String, level: String) {
         val draft = viewModel.uiState.value.planMeals[index]
-        fillPlanMeal(viewModel, draft.draftId, name, time, grams)
+        fillPlanMeal(viewModel, draft.draftId, name, time, level)
     }
 
-    private fun fillPlanMeal(viewModel: FeedingViewModel, draftId: Long, name: String, time: String, grams: String) {
-        viewModel.updatePlanMeal(draftId) { copy(name = name, time = time, amountGrams = grams) }
+    private fun fillPlanMeal(viewModel: FeedingViewModel, draftId: Long, name: String, time: String, level: String) {
+        viewModel.updatePlanMeal(draftId) { copy(name = name, time = time, portionLevel = level.toInt()) }
     }
 
     @Test fun visualPlanSavesTheChosenLevelWithoutCreatingAWeight() = runTest {
@@ -314,7 +333,6 @@ class FeedingViewModelTest {
         val saved = dao.schedules.value.single()
         assertEquals(63, saved.portionLevel)
         assertEquals(45, saved.notificationLeadMinutes)
-        assertEquals(null, saved.amountGrams)
         vm.beginEditing(saved)
         assertEquals(63, vm.uiState.value.portionLevel)
         assertEquals(45, vm.uiState.value.notificationLeadMinutes)
@@ -324,7 +342,6 @@ class FeedingViewModelTest {
         advanceUntilIdle()
         assertEquals(28, dao.schedules.value.single().portionLevel)
         assertEquals(15, dao.schedules.value.single().notificationLeadMinutes)
-        assertEquals(null, dao.schedules.value.single().amountGrams)
     }
 
     @Test fun notificationResolutionChecksTheLatestStoredWindowAndIdentity() = runTest {
@@ -339,7 +356,7 @@ class FeedingViewModelTest {
         val at = calendar.timeInMillis
         val day = com.tecsup.petmin.data.FeedingCalendarPlanner.localDateEpochDay(at)
         val saved = FeedingScheduleEntity(id = 1, timeMinutes = calendar.get(java.util.Calendar.HOUR_OF_DAY) * 60 + calendar.get(java.util.Calendar.MINUTE),
-            amountGrams = null, portionLevel = 50, notificationLeadMinutes = 60, isOneTime = true, startDateEpochDay = day)
+            portionLevel = 50, notificationLeadMinutes = 60, isOneTime = true, startDateEpochDay = day)
         dao.schedules.value = listOf(saved)
         assertEquals(at, vm.challengeFor(1, at)!!.scheduledAtEpochMillis)
         assertEquals(null, vm.challengeFor(2, at))

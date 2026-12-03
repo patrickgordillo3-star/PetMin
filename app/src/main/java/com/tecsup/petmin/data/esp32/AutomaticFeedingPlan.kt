@@ -25,7 +25,7 @@ data class AutomaticFeedingPlan(val offsetSeconds: Int, val rules: List<Automati
                 require(schedule.id > 0 && schedule.timeMinutes in 0..1439 && schedule.daysOfWeekMask in 1..127) { "Hay una rutina inválida; revisa sus días y hora." }
                 val level = schedule.portionLevel
                 require(schedule.notificationLeadMinutes in 0..1440) { "Revisa la anticipación del reto." }
-                require(level != null && VisualPortion.isValid(level) && schedule.amountGrams == null) { "Elige una porción visual en cada comida activa antes de programar el ESP32." }
+                require(level != null && VisualPortion.isValid(level)) { "Elige una porción visual en cada comida activa antes de programar el ESP32." }
                 val first = schedule.startDateEpochDay ?: 0L
                 val last = if (schedule.isOneTime) {
                     require(schedule.startDateEpochDay != null) { "La comida única necesita una fecha." }

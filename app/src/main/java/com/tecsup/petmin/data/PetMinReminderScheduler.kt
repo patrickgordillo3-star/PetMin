@@ -31,7 +31,7 @@ class PetMinReminderScheduler(private val context: Context) : FeedingReminderSch
             cancelAlarm(schedule.id)
             return true
         }
-        val pending = alarmPendingIntent(schedule.id, planned.scheduledAtEpochMillis, schedule.amountGrams)
+        val pending = alarmPendingIntent(schedule.id, planned.scheduledAtEpochMillis)
         val alarmManager = context.getSystemService(AlarmManager::class.java)
         if (FeedingNotificationAccess.exactAlarmsAllowed(context)) {
             try {
@@ -55,7 +55,7 @@ class PetMinReminderScheduler(private val context: Context) : FeedingReminderSch
     }
 
     internal fun cancelAlarm(scheduleId: Long) {
-        context.getSystemService(AlarmManager::class.java).cancel(alarmPendingIntent(scheduleId, 0L, 0))
+        context.getSystemService(AlarmManager::class.java).cancel(alarmPendingIntent(scheduleId, 0L))
     }
 
     override fun dismissOccurrence(scheduleId: Long, scheduledAt: Long) {
@@ -68,7 +68,7 @@ class PetMinReminderScheduler(private val context: Context) : FeedingReminderSch
 
     private fun canPostNotifications(): Boolean = FeedingNotificationAccess.notificationsEnabled(context)
 
-    private fun alarmPendingIntent(scheduleId: Long, mealAt: Long, amount: Int?): PendingIntent {
+    private fun alarmPendingIntent(scheduleId: Long, mealAt: Long): PendingIntent {
         val intent = Intent(context, FeedingReminderReceiver::class.java).apply {
             action = ACTION_FEEDING_REMINDER
             data = android.net.Uri.Builder().scheme("petmin").authority("feeding-reminder")
@@ -76,7 +76,6 @@ class PetMinReminderScheduler(private val context: Context) : FeedingReminderSch
             putExtra(EXTRA_ACCOUNT_UID, accountUid)
             putExtra(EXTRA_SCHEDULE_ID, scheduleId)
             putExtra(EXTRA_SCHEDULED_AT, mealAt)
-            amount?.let { putExtra(EXTRA_AMOUNT_GRAMS, it) }
         }
         return PendingIntent.getBroadcast(context, scheduleId.toInt(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
@@ -87,10 +86,8 @@ class PetMinReminderScheduler(private val context: Context) : FeedingReminderSch
         const val ACTION_FEEDING_REMINDER = "com.tecsup.petmin.FEEDING_REMINDER"
         const val EXTRA_SCHEDULE_ID = "com.tecsup.petmin.SCHEDULE_ID"
         const val EXTRA_SCHEDULED_AT = "com.tecsup.petmin.SCHEDULED_AT"
-        const val EXTRA_AMOUNT_GRAMS = "com.tecsup.petmin.AMOUNT_GRAMS"
         const val EXTRA_MISSION_ID = "com.tecsup.petmin.MISSION_ID"
         const val EXTRA_MISSION_SCHEDULED_AT = "com.tecsup.petmin.MISSION_SCHEDULED_AT"
-        const val EXTRA_MISSION_AMOUNT_GRAMS = "com.tecsup.petmin.MISSION_AMOUNT_GRAMS"
     }
 }
 
@@ -144,7 +141,6 @@ class FeedingReminderReceiver : android.content.BroadcastReceiver() {
 
     private fun showNotification(context: Context, accountUid: String, schedule: FeedingScheduleEntity, scheduledAt: Long, now: Long) {
         val scheduleId = schedule.id
-        val amount = schedule.amountGrams
         if (accountUid != com.tecsup.petmin.data.auth.AccountStorage.activeUid(context)) return
         val manager = context.getSystemService(android.app.NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26) {
@@ -161,7 +157,6 @@ class FeedingReminderReceiver : android.content.BroadcastReceiver() {
             putExtra(PetMinReminderScheduler.EXTRA_ACCOUNT_UID, accountUid)
             putExtra(PetMinReminderScheduler.EXTRA_MISSION_ID, "${scheduleId}_$scheduledAt")
             putExtra(PetMinReminderScheduler.EXTRA_MISSION_SCHEDULED_AT, scheduledAt)
-            amount?.let { putExtra(PetMinReminderScheduler.EXTRA_MISSION_AMOUNT_GRAMS, it) }
             putExtra(PetMinReminderScheduler.EXTRA_SCHEDULE_ID, scheduleId)
         }
         val occurrenceNotificationId = FeedingNotificationPolicy.id(accountUid, scheduleId, scheduledAt)

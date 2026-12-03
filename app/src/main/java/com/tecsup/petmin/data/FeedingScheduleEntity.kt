@@ -9,7 +9,6 @@ data class FeedingScheduleEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     /** Minutes since midnight in local time. */
     val timeMinutes: Int,
-    val amountGrams: Int?,
     @ColumnInfo(defaultValue = "1") val isActive: Boolean = true,
     val petId: Int? = null,
     @ColumnInfo(defaultValue = "30") val notificationLeadMinutes: Int = 30,

@@ -135,7 +135,7 @@ class LearnMissionAdvanceTest {
             }
         }
         return LearnViewModel(repository, FeedingMissionRepository(dao)).apply {
-            startMission(7, dao.scheduledAt, null, portionLevel = 2)
+            startMission(7, dao.scheduledAt, portionLevel = 2)
         }
     }
 

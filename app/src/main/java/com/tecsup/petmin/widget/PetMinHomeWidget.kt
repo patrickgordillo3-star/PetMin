@@ -101,7 +101,7 @@ internal fun PetMinWidgetContent(state: WidgetMealState) {
             title = meal.schedule.name
             detail = SimpleDateFormat("HH:mm · EEE d MMM", Locale.forLanguageTag("es-PE"))
                 .format(Date(meal.scheduledAtEpochMillis))
-            portion = VisualPortion.description(meal.schedule.amountGrams, meal.schedule.portionLevel)
+            portion = VisualPortion.description(meal.schedule.portionLevel)
         }
     }
     val open = actionStartActivity(widgetFeedingIntent(context))

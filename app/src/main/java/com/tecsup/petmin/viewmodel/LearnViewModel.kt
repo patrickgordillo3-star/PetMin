@@ -107,7 +107,7 @@ class LearnViewModel(
         }
     }
 
-    fun startMission(scheduleId: Long, scheduledAtEpochMillis: Long, amountGrams: Int?, portionLevel: Int? = null, notificationLeadMinutes: Int = 30) {
+    fun startMission(scheduleId: Long, scheduledAtEpochMillis: Long, portionLevel: Int? = null, notificationLeadMinutes: Int = 30) {
         val missions = missionRepository ?: return
         if (_uiState.value.servoInProgress || _uiState.value.missionSaving || _uiState.value.quizAnswerSaving) return
         if (notificationLeadMinutes !in 0..1440 || scheduledAtEpochMillis - notificationLeadMinutes * 60_000L > System.currentTimeMillis()) return
@@ -123,7 +123,6 @@ class LearnViewModel(
                     occurrenceId = occurrenceId,
                     scheduleId = scheduleId,
                     scheduledAtEpochMillis = scheduledAtEpochMillis,
-                    amountGrams = amountGrams,
                     portionLevel = portionLevel
                 ))
                 missionCreated = true
