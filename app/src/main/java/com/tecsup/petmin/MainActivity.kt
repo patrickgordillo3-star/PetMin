@@ -2924,6 +2924,7 @@ private fun LearnScreen(
                         ) {
                             Text(
                                 "Asistente",
+                                if (state.messages.isEmpty()) "Asistente" else "${state.messages.size} msgs",
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 1.dp),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = PetBlue,
