@@ -1109,6 +1109,35 @@ private fun HomeScreen(
                             color = PetBlue,
                             fontWeight = FontWeight.ExtraBold
                         )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Surface(shape = CircleShape, color = Color.White) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(Icons.Filled.Restaurant, contentDescription = null, tint = PetBlue, modifier = Modifier.size(14.dp))
+                            Text(
+                                "PRÓXIMA COMIDA",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = PetBlue,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
+                    nextMeal?.first?.let { upcomingSchedule ->
+                        Surface(shape = CircleShape, color = PetMint) {
+                            Text(
+                                "Reto ${upcomingSchedule.notificationLeadMinutes} min antes",
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = QuizCorrect,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
                 Surface(shape = CircleShape, color = Color.White, modifier = Modifier.size(32.dp)) {
@@ -1200,7 +1229,7 @@ private fun HomeScreen(
         }
     }
 
-    // 3. Sección Pet Maps (lista para integrar el SDK de Google Maps)
+    // 3. Sección Pet Maps
     SectionHeading("Pet Maps")
 
     PetMapsHomeCard()
