@@ -1280,6 +1280,7 @@ private fun HomeScreen(
         }
     }
 }
+
 private data class PetCareTip(
     val title: String,
     val description: String,
@@ -1367,7 +1368,7 @@ private fun DailyPetCareTipsRow(onOpenActivities: () -> Unit) {
                     Icon(tip.icon, contentDescription = null, tint = PetBlue, modifier = Modifier.size(22.dp))
                 }
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -1380,7 +1381,7 @@ private fun DailyPetCareTipsRow(onOpenActivities: () -> Unit) {
                     )
                     Surface(shape = CircleShape, color = PetSky) {
                         Text(
-                            "Tip",
+                            "Tip ${currentIndex + 1}/${tips.size}",
                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp),
                             style = MaterialTheme.typography.labelSmall,
                             color = PetBlue,
@@ -1395,6 +1396,25 @@ private fun DailyPetCareTipsRow(onOpenActivities: () -> Unit) {
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
+                Row(
+                    modifier = Modifier.padding(top = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    tips.indices.forEach { index ->
+                        val dotWidth by animateDpAsState(
+                            targetValue = if (index == currentIndex) 16.dp else 6.dp,
+                            label = "tipDotWidth"
+                        )
+                        Box(
+                            modifier = Modifier
+                                .height(6.dp)
+                                .width(dotWidth)
+                                .clip(CircleShape)
+                                .background(if (index == currentIndex) PetBlue else PetBorder)
+                        )
+                    }
+                }
             }
             Surface(
                 shape = CircleShape,
