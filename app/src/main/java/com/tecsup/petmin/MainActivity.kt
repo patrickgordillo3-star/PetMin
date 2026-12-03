@@ -1438,40 +1438,6 @@ private fun DailyPetCareTipsRow(onOpenActivities: () -> Unit) {
 }
 
 @Composable
-private fun PetMapQuickChip(
-    modifier: Modifier = Modifier,
-    label: String,
-    icon: ImageVector,
-    bgColor: Color,
-    onClick: () -> Unit
-) {
-    Surface(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
-        color = bgColor.copy(alpha = 0.75f),
-        border = BorderStroke(1.dp, PetBorder.copy(alpha = 0.6f))
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)
-        ) {
-            Icon(icon, contentDescription = null, tint = PetBlue, modifier = Modifier.size(15.dp))
-            Text(
-                label,
-                style = MaterialTheme.typography.labelSmall,
-                color = PetText,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-@Composable
 private fun FeedingScreen(
     state: FeedingUiState,
     automaticState: AutomaticFeedingUiState,
