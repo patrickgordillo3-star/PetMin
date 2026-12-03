@@ -156,6 +156,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.tecsup.petmin.activities.PetActivitiesSection
 import com.tecsup.petmin.data.AndroidFreeQuizOpeningClaims
 import com.tecsup.petmin.data.DayOfWeekMask
 import com.tecsup.petmin.data.FeedingCalendarPlanner
@@ -1396,6 +1397,12 @@ private fun FeedingScreen(
     }
     state.errorMessage?.let { FeedbackText(it, isError = true) }
     state.noticeMessage?.let { FeedbackText(it) }
+
+    HorizontalDivider(
+        modifier = Modifier.padding(vertical = 4.dp),
+        color = PetBorder.copy(alpha = 0.7f)
+    )
+    PetActivitiesSection(selectedDateEpochDay = state.selectedDateEpochDay)
 
     if (state.isPlanOpen) {
         FeedingPlanBottomSheet(
