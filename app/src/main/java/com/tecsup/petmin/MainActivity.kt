@@ -2695,11 +2695,19 @@ private fun SettingsScreen(
             Surface(shape = RoundedCornerShape(14.dp), color = PetSky, modifier = Modifier.size(48.dp)) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(Icons.Filled.Settings, contentDescription = null, tint = PetBlue, modifier = Modifier.size(24.dp))
+            Surface(shape = CircleShape, color = PetSky, modifier = Modifier.size(40.dp)) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver", tint = PetBlue, modifier = Modifier.size(20.dp))
                 }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("Ajustes", style = MaterialTheme.typography.titleMedium, color = PetText, fontWeight = FontWeight.ExtraBold)
                 Text("Conecta PetMin Learn, gestiona avisos y sincroniza tu dispensador.", style = MaterialTheme.typography.bodySmall, color = PetSecondaryText)
+            }
+            Surface(shape = RoundedCornerShape(14.dp), color = PetSky, modifier = Modifier.size(44.dp)) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.Settings, contentDescription = null, tint = PetBlue, modifier = Modifier.size(22.dp))
+                }
             }
         }
     }
