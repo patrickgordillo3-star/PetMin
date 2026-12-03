@@ -1060,8 +1060,8 @@ private fun HomeScreen(
 
     PetMapsHomeCard()
 
-    // 4. Panel consolidado M3 de actividad y estado
-    SectionHeading("Estado general")
+    // 4. Panel consolidado M3: Progreso + Recomendaciones dinámicas cada 5s
+    SectionHeading("Cuidado y progreso")
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -1102,43 +1102,146 @@ private fun HomeScreen(
 
             HorizontalDivider(color = PetBorder.copy(alpha = 0.6f), modifier = Modifier.padding(horizontal = 16.dp))
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onOpenDispenserConfig() }
-                    .padding(16.dp)
-                    .testTag("homeDispenserCard"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Surface(shape = RoundedCornerShape(14.dp), color = PetSky, modifier = Modifier.size(44.dp)) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Filled.Settings, contentDescription = null, tint = PetBlue, modifier = Modifier.size(22.dp))
-                    }
+            DailyPetCareTipsRow(onOpenActivities = { onNavigate(PetTab.Feeding) })
+        }
+    }
+}
+private data class PetCareTip(
+    val title: String,
+    val description: String,
+    val icon: ImageVector,
+    val badgeColor: Color
+)
+
+@Composable
+private fun DailyPetCareTipsRow(onOpenActivities: () -> Unit) {
+    val tips = remember {
+        listOf(
+            PetCareTip(
+                "Hora de pasear",
+                "Sácalo a caminar 20 a 30 minutos para liberar energía y explorar.",
+                Icons.Filled.DirectionsWalk,
+                PetMint
+            ),
+            PetCareTip(
+                "Baño y cepillado",
+                "Cepilla su pelaje hoy y revisa que sus orejas y patitas estén limpias.",
+                Icons.Filled.Spa,
+                PetSky
+            ),
+            PetCareTip(
+                "Agua fresca siempre",
+                "Cambia el agua de su bebedero y lávalo para evitar bacterias.",
+                Icons.Filled.WaterDrop,
+                PetSky
+            ),
+            PetCareTip(
+                "Juego e interacción",
+                "Dedícale 15 minutos de juego con su pelota o mordedor favorito.",
+                Icons.Filled.Pets,
+                PetLemon
+            ),
+            PetCareTip(
+                "Limpieza de platos",
+                "Lava su comedero después de comer para cuidar su digestión.",
+                Icons.Filled.CleaningServices,
+                PetPeach
+            )
+        )
+    }
+    var currentIndex by remember { mutableStateOf(tips.indices.random()) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(5_000L)
+            if (tips.size > 1) {
+                var next: Int
+                do {
+                    next = tips.indices.random()
+                } while (next == currentIndex)
+                currentIndex = next
+            }
+        }
+    }
+
+    val currentTip = tips[currentIndex]
+
+    AnimatedContent(
+        targetState = currentTip,
+        transitionSpec = {
+            fadeIn(animationSpec = tween(350)) togetherWith fadeOut(animationSpec = tween(250))
+        },
+        label = "petCareTipAnimation"
+    ) { tip ->
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable {
+                    currentIndex = (currentIndex + 1) % tips.size
                 }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Ajustes y sincronización", style = MaterialTheme.typography.titleSmall, color = PetText, fontWeight = FontWeight.Bold)
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(if (automaticState.confirmed) Color(0xFF16A34A) else Color(0xFFD97706))
+                .padding(16.dp)
+                .testTag("homeCareTipCard"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = tip.badgeColor.copy(alpha = 0.85f),
+                modifier = Modifier.size(44.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(tip.icon, contentDescription = null, tint = PetBlue, modifier = Modifier.size(22.dp))
+                }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        tip.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = PetText,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Surface(shape = CircleShape, color = PetSky) {
+                        Text(
+                            "Tip",
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = PetBlue,
+                            fontWeight = FontWeight.Bold
                         )
                     }
-                    Text(
-                        if (automaticState.confirmed) "Horarios sincronizados · PetMin Learn activo"
-                        else "Configura avisos y conexión educativa",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = PetSecondaryText
+                }
+                Text(
+                    tip.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = PetSecondaryText,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Surface(
+                shape = CircleShape,
+                color = PetBackground,
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onOpenActivities)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = "Ver actividades",
+                        tint = PetBlue,
+                        modifier = Modifier.size(16.dp)
                     )
                 }
-                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = PetSecondaryText, modifier = Modifier.size(18.dp))
             }
         }
     }
 }
-
 @Composable
 private fun PetMapsHomeCard() {
     val context = LocalContext.current
