@@ -47,8 +47,8 @@ data class PetMinMqttState(
         withoutFreshTelemetry("No hay telemetría reciente del ESP32. Espera una nueva confirmación.") else this
 
     fun canControl(now: Long): Boolean = brokerConnected && subscriptionsReady && availability == "online" &&
-        servoEnabled && !deviceSession.isNullOrBlank() &&
-        lastReceivedAt?.let { now - it in 0..65_000 } == true
+            servoEnabled && !deviceSession.isNullOrBlank() &&
+            lastReceivedAt?.let { now - it in 0..65_000 } == true
 
     fun canControlPortion(now: Long): Boolean = canControl(now) && supportsTimedOpen && maxOpenMs?.let { it in 1..3_000 } == true
 }
@@ -155,7 +155,7 @@ class PetMinMqttMonitor(private val credentials: MqttCredentialStore? = null) : 
                     }
                 } catch (_: Exception) {
                     _state.update { if (topic == "$base/state") it.withoutFreshTelemetry("Telemetría MQTT inválida. No se habilitó el control.")
-                        else it.copy(error = "Confirmación MQTT inválida") }
+                    else it.copy(error = "Confirmación MQTT inválida") }
                 }
             }
 
