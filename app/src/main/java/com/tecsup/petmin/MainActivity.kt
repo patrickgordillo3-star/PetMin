@@ -1508,9 +1508,10 @@ private fun FeedingScreen(
             contentColor = PetBlue
         )
     ) {
-        Icon(Icons.Filled.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(if (showAdultControls) "Ocultar opciones de edición" else "Gestionar horarios (Adultos)", fontWeight = FontWeight.Bold)
+        Text(
+            if (showAdultControls) "Ocultar opciones de edición" else "Gestionar horarios (Adultos)",
+            fontWeight = FontWeight.Bold
+        )
     }
 
     if (showAdultControls) {
