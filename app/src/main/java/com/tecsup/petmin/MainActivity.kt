@@ -3879,6 +3879,11 @@ private fun AnswerOption(
     result: Boolean?,
     onClick: () -> Unit
 ) {
+    val optionScale by animateFloatAsState(
+        targetValue = if (selected) 1.015f else 1f,
+        animationSpec = tween(180),
+        label = "answerOptionScale"
+    )
     val accent = when (result) {
         true -> QuizCorrect
         false -> MaterialTheme.colorScheme.error
@@ -3891,10 +3896,14 @@ private fun AnswerOption(
     }
     OutlinedButton(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 62.dp).semantics { this.selected = selected },
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 62.dp)
+            .graphicsLayer(scaleX = optionScale, scaleY = optionScale)
+            .semantics { this.selected = selected },
         shape = RoundedCornerShape(18.dp),
         enabled = enabled,
-        border = BorderStroke(1.5.dp, if (selected) accent else PetBorder),
+        border = BorderStroke(if (selected) 2.dp else 1.5.dp, if (selected) accent else PetBorder),
         colors = ButtonDefaults.outlinedButtonColors(
             containerColor = background,
             contentColor = PetText,
@@ -3949,6 +3958,7 @@ private fun ProfileScreen(
     var confirmDelete by remember { mutableStateOf(false) }
     var draftCaregiverName by remember(caregiverName) { mutableStateOf(caregiverName) }
     var caregiverSavedNotice by remember { mutableStateOf<String?>(null) }
+    val isProfileComplete = caregiverName.isNotBlank() && state.profile != null
 
     // 1. Tarjeta resumen de perfil (Cuidador + Mascota)
     Card(
@@ -3974,16 +3984,41 @@ private fun ProfileScreen(
                 PetDog(Modifier.padding(6.dp), DogMood.Happy)
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Surface(shape = CircleShape, color = Color.White) {
-                    Text(
-                        if (caregiverName.isNotBlank()) "CUIDADOR: ${caregiverName.uppercase()}" else "PERFIL FAMILIAR",
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 2.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = PetBlue,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Surface(shape = CircleShape, color = Color.White) {
+                        Text(
+                            if (caregiverName.isNotBlank()) "CUIDADOR: ${caregiverName.uppercase()}" else "PERFIL FAMILIAR",
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 2.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = PetBlue,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = if (isProfileComplete) PetMint else PetPeach
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            if (isProfileComplete) {
+                                Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = QuizCorrect, modifier = Modifier.size(11.dp))
+                            }
+                            Text(
+                                if (isProfileComplete) "Completo" else "Pendiente",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isProfileComplete) QuizCorrect else PetBlue,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
                 }
                 Text(
                     state.profile?.name ?: "Tu mascota",
