@@ -966,6 +966,14 @@ private fun HomeScreen(
 ) {
     val pet = profileState.profile
     val needsProfileSetup = !profileState.isLoading && (caregiverName.isBlank() || pet == null)
+    val greetingPrefix = remember {
+        when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
+            in 5..11 -> "Buenos días"
+            in 12..18 -> "Buenas tardes"
+            else -> "Buenas noches"
+        }
+    }
+    val activeSchedulesCount = feedingState.schedules.count { it.isActive }
 
     // 1. Header de bienvenida personalizado y profesional M3
     Card(
@@ -995,7 +1003,7 @@ private fun HomeScreen(
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = if (caregiverName.isNotBlank()) "¡Hola, $caregiverName!" else "¡Hola, cuidador!",
+                    text = if (caregiverName.isNotBlank()) "$greetingPrefix, $caregiverName" else "$greetingPrefix, cuidador",
                     style = MaterialTheme.typography.titleLarge,
                     color = PetText,
                     fontWeight = FontWeight.ExtraBold,
@@ -1030,14 +1038,13 @@ private fun HomeScreen(
                             )
                         }
                     }
-                    if (caregiverName.isBlank()) {
-                        Text(
-                            "Toca aquí para registrar tu nombre",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = PetBlue,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
+                    Text(
+                        if (caregiverName.isBlank()) "Toca aquí para registrar tu nombre"
+                        else "$activeSchedulesCount ${if (activeSchedulesCount == 1) "rutina activa" else "rutinas activas"} hoy",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = PetBlue,
+                        fontWeight = FontWeight.SemiBold
+                    )
                 } else {
                     Text(
                         "Toca aquí para agregar tu nombre y los datos de tu mascota.",
