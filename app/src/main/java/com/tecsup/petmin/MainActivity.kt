@@ -238,7 +238,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
-
+import androidx.compose.material3.FloatingActionButton
 class MainActivity : ComponentActivity() {
     private val missionLaunch = mutableStateOf<MealMissionLaunch?>(null)
     private val widgetLaunch = mutableStateOf(false)
@@ -306,6 +306,7 @@ private fun PetMinApp(
     var selected by rememberSaveable { mutableStateOf(PetTab.Home) }
     var showDispenserConfig by rememberSaveable { mutableStateOf(false) }
     var showAccount by rememberSaveable { mutableStateOf(false) }
+    var showQuickBubbleMenu by rememberSaveable { mutableStateOf(false) }
     var dueChallengeMeal by remember { mutableStateOf<ScheduledMeal?>(null) }
     BackHandler(enabled = showDispenserConfig) { showDispenserConfig = false }
     BackHandler(enabled = selected != PetTab.Home && !showDispenserConfig) { selected = PetTab.Home }
@@ -417,6 +418,113 @@ private fun PetMinApp(
         )
     }
 
+    if (showQuickBubbleMenu) {
+        AlertDialog(
+            onDismissRequest = { showQuickBubbleMenu = false },
+            shape = RoundedCornerShape(28.dp),
+            containerColor = Color.White,
+            icon = {
+                Surface(shape = CircleShape, color = PetSky, modifier = Modifier.size(48.dp)) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Filled.Pets, contentDescription = null, tint = PetBlue)
+                    }
+                }
+            },
+            title = {
+                Text("Acciones rápidas", fontWeight = FontWeight.ExtraBold, color = PetText)
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable {
+                                showQuickBubbleMenu = false
+                                selected = PetTab.Learn
+                            },
+                        shape = RoundedCornerShape(16.dp),
+                        color = PetSky
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = PetBlue)
+                            Column(Modifier.weight(1f)) {
+                                Text("Consultar a Pet IA", fontWeight = FontWeight.Bold, color = PetText)
+                                Text("Resuelve dudas de cuidado al instante", style = MaterialTheme.typography.bodySmall, color = PetSecondaryText)
+                            }
+                        }
+                    }
+
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable {
+                                showQuickBubbleMenu = false
+                                selected = PetTab.Feeding
+                            },
+                        shape = RoundedCornerShape(16.dp),
+                        color = PetMint
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(Icons.Filled.Restaurant, contentDescription = null, tint = QuizCorrect)
+                            Column(Modifier.weight(1f)) {
+                                Text("Registrar comida o paseo", fontWeight = FontWeight.Bold, color = PetText)
+                                Text("Organiza los horarios de hoy", style = MaterialTheme.typography.bodySmall, color = PetSecondaryText)
+                            }
+                        }
+                    }
+
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable {
+                                showQuickBubbleMenu = false
+                                val uri = Uri.parse("geo:0,0?q=${Uri.encode("veterinaria de emergencia 24 horas cerca de mi")}")
+                                val mapIntent = Intent(Intent.ACTION_VIEW, uri).apply { setPackage("com.google.android.apps.maps") }
+                                runCatching { context.startActivity(mapIntent) }
+                                    .onFailure {
+                                        val fallback = Intent(
+                                            Intent.ACTION_VIEW,
+                                            Uri.parse("https://www.google.com/maps/search/?api=1&query=${Uri.encode("veterinaria de emergencia 24 horas cerca de mi")}")
+                                        )
+                                        runCatching { context.startActivity(fallback) }
+                                    }
+                            },
+                        shape = RoundedCornerShape(16.dp),
+                        color = PetPeach
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(Icons.Filled.LocalHospital, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                            Column(Modifier.weight(1f)) {
+                                Text("Emergencia veterinaria", fontWeight = FontWeight.Bold, color = PetText)
+                                Text("Buscar veterinarias cercanas en Maps", style = MaterialTheme.typography.bodySmall, color = PetSecondaryText)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showQuickBubbleMenu = false }) {
+                    Text("Cerrar", color = PetSecondaryText, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
+
     LaunchedEffect(selected) {
         if (selected == PetTab.Game && learnViewModel.uiState.value.mission == null) learnViewModel.prepareQuiz()
     }
@@ -519,6 +627,22 @@ private fun PetMinApp(
                     contentColor = Color.White,
                     modifier = Modifier.testTag("dueChallengeFab")
                 )
+            } else if (!showDispenserConfig && selected != PetTab.Learn && selected != PetTab.Game) {
+                FloatingActionButton(
+                    onClick = { showQuickBubbleMenu = true },
+                    shape = CircleShape,
+                    containerColor = PetBlue,
+                    contentColor = Color.White,
+                    modifier = Modifier
+                        .size(56.dp)
+                        .testTag("quickAssistantBubbleFab")
+                ) {
+                    Icon(
+                        Icons.Filled.Pets,
+                        contentDescription = "Acciones rápidas de mascota",
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
             }
         },
         bottomBar = {
