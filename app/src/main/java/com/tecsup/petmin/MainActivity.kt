@@ -22,6 +22,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -92,6 +93,8 @@ import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Spa
 import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material3.AlertDialog
@@ -737,7 +740,6 @@ private fun PetMinBrand(onOpenDispenserConfig: () -> Unit, onOpenAccount: () -> 
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.statusBars)
             .padding(horizontal = 14.dp, vertical = 6.dp),
-        shape = RoundedCornerShape(20.dp),
         shape = RoundedCornerShape(22.dp),
         color = Color.White,
         border = BorderStroke(1.dp, PetBorder.copy(alpha = 0.75f)),
@@ -826,12 +828,6 @@ private fun ScreenContent(
     LaunchedEffect(tab, showDispenserConfig, learnState.quizQuestionIndex, learnState.quizQuestions) {
         if (tab == PetTab.Game && !showDispenserConfig) {
             screenScrollState.scrollTo(0)
-        }
-    }
-    LaunchedEffect(tab, showDispenserConfig, learnState.quizAnswered) {
-        if (tab == PetTab.Game && !showDispenserConfig && learnState.quizAnswered) {
-            delay(120)
-            screenScrollState.animateScrollTo(screenScrollState.maxValue)
         }
     }
 
@@ -926,6 +922,7 @@ private fun ScreenContent(
                 val testInProgress = accountControls.testInProgress
                 LearningGameScreen(
                     state = learnState,
+                    profileState = profileState,
                     testInProgress = testInProgress,
                     onBack = { onNavigate(PetTab.Learn) },
                     onNewQuiz = learnViewModel::startRandomQuiz,
@@ -1096,19 +1093,6 @@ private fun HomeScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Surface(shape = CircleShape, color = Color.White) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Icon(Icons.Filled.Restaurant, contentDescription = null, tint = PetBlue, modifier = Modifier.size(14.dp))
-                        Text(
-                            "PRÓXIMA COMIDA",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = PetBlue,
-                            fontWeight = FontWeight.ExtraBold
-                        )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -1870,7 +1854,6 @@ private fun CalendarMealCard(
     onActiveChange: (Boolean) -> Unit
 ) {
     val schedule = meal.schedule
-    ContentCard(containerColor = Color.White) {
     val isCompleted = mission?.missionStatus == "COMPLETED"
     ContentCard(containerColor = if (isCompleted) PetMint.copy(alpha = 0.28f) else Color.White) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -2692,9 +2675,6 @@ private fun SettingsScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Surface(shape = RoundedCornerShape(14.dp), color = PetSky, modifier = Modifier.size(48.dp)) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.Settings, contentDescription = null, tint = PetBlue, modifier = Modifier.size(24.dp))
             Surface(shape = CircleShape, color = PetSky, modifier = Modifier.size(40.dp)) {
                 IconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver", tint = PetBlue, modifier = Modifier.size(20.dp))
@@ -2923,7 +2903,6 @@ private fun LearnScreen(
                             color = PetMint
                         ) {
                             Text(
-                                "Asistente",
                                 if (state.messages.isEmpty()) "Asistente" else "${state.messages.size} msgs",
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 1.dp),
                                 style = MaterialTheme.typography.labelSmall,
@@ -3402,6 +3381,7 @@ private fun AnimatedPetIaBubble(modifier: Modifier, state: LearnUiState) {
 @Composable
 private fun LearningGameScreen(
     state: LearnUiState,
+    profileState: PetProfileUiState,
     testInProgress: Boolean,
     onBack: () -> Unit,
     onNewQuiz: () -> Unit,
@@ -3413,6 +3393,7 @@ private fun LearningGameScreen(
     onFreeQuizPortionChange: (Int) -> Unit,
     onCheckFreeOpening: () -> Unit
 ) {
+    var showSecondGame by remember { mutableStateOf(false) }
     GameAnswerSounds(state)
 
     Surface(
@@ -3439,8 +3420,6 @@ private fun LearningGameScreen(
                 Text("Cuestionario de cuidado", style = MaterialTheme.typography.titleSmall, color = PetText, fontWeight = FontWeight.ExtraBold)
             }
             Surface(shape = CircleShape, color = PetLemon) {
-                Text(
-                    "${state.totalPoints} pts",
                 Row(
                     modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -3679,10 +3658,515 @@ private fun LearningGameScreen(
         }
     }
 
+    HorizontalDivider(
+        modifier = Modifier.padding(vertical = 4.dp),
+        color = PetBorder.copy(alpha = 0.7f)
+    )
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { showSecondGame = !showSecondGame },
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, PetBlue.copy(alpha = 0.25f)),
+        colors = CardDefaults.cardColors(containerColor = PetSky.copy(alpha = 0.5f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = PetBlue,
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Filled.SportsEsports,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        "(2° Juego)",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = PetText,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        if (showSecondGame) "Ocultar simulador de plato ideal" else "Toca para abrir el segundo juego",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = PetSecondaryText
+                    )
+                }
+            }
+            Icon(
+                imageVector = if (showSecondGame) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                contentDescription = null,
+                tint = PetBlue
+            )
+        }
+    }
+
+    AnimatedVisibility(
+        visible = showSecondGame,
+        enter = fadeIn() + expandVertically(),
+        exit = fadeOut() + shrinkVertically()
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            IdealBowlSimulatorSection(
+                profileState = profileState,
+                onSelectSuggestedPortion = { level ->
+                    if (state.mission == null && !state.servoInProgress && !testInProgress) {
+                        onFreeQuizPortionChange(level)
+                    }
+                }
+            )
+        }
+    }
+
     OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp), shape = RoundedCornerShape(50.dp)) {
         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
         Spacer(Modifier.width(8.dp))
         Text("Volver a Pet IA", fontWeight = FontWeight.Bold)
+    }
+}
+
+private data class BowlIngredient(
+    val id: String,
+    val name: String,
+    val subtitle: String,
+    val grams: Int,
+    val isWater: Boolean = false,
+    val isToxic: Boolean = false,
+    val feedback: String
+)
+
+@Composable
+private fun IdealBowlSimulatorSection(
+    profileState: PetProfileUiState,
+    onSelectSuggestedPortion: (Int) -> Unit
+) {
+    val pet = profileState.profile
+    val petName = pet?.name?.takeIf { it.isNotBlank() } ?: "tu mascota"
+    val isCat = pet?.species?.contains("gato", ignoreCase = true) == true
+    val ageYears = pet?.ageYears
+
+    val (targetGrams, portionHint, suggestedLevel) = remember(isCat, ageYears) {
+        when {
+            isCat && (ageYears != null && ageYears < 1) -> Triple(45, "Gatito · Ración ligera", 1)
+            isCat -> Triple(65, "Gato adulto · Ración equilibrada", 1)
+            ageYears != null && ageYears < 1 -> Triple(90, "Cachorro · Energía en crecimiento", 2)
+            ageYears != null && ageYears >= 8 -> Triple(100, "Perro senior · Digestión suave", 2)
+            else -> Triple(120, "Perro adulto · Ración estándar", 2)
+        }
+    }
+
+    val ingredients = remember {
+        listOf(
+            BowlIngredient(
+                id = "kibble_50",
+                name = "Croquetas +50 g",
+                subtitle = "Alimento balanceado",
+                grams = 50,
+                feedback = "Excelente base nutritiva con proteínas y vitaminas."
+            ),
+            BowlIngredient(
+                id = "kibble_25",
+                name = "Croquetas +25 g",
+                subtitle = "Ajuste fino de ración",
+                grams = 25,
+                feedback = "Ideal para completar los gramos exactos sin sobrealimentar."
+            ),
+            BowlIngredient(
+                id = "snack_15",
+                name = "Premio natural +15 g",
+                subtitle = "Zanahoria o manzana",
+                grams = 15,
+                feedback = "Snack saludable rico en fibra y bajo en calorías."
+            ),
+            BowlIngredient(
+                id = "water",
+                name = "Agua fresca",
+                subtitle = "Bebedero limpio",
+                grams = 0,
+                isWater = true,
+                feedback = "¡Muy bien! El agua limpia siempre debe acompañar su comida."
+            ),
+            BowlIngredient(
+                id = "chocolate",
+                name = "Chocolate",
+                subtitle = "Dulce casero",
+                grams = 0,
+                isToxic = true,
+                feedback = "¡Peligro! El chocolate contiene teobromina, muy tóxica para perros y gatos."
+            ),
+            BowlIngredient(
+                id = "onion",
+                name = "Cebolla o ajo",
+                subtitle = "Condimento de cocina",
+                grams = 0,
+                isToxic = true,
+                feedback = "¡Cuidado! La cebolla y el ajo dañan sus glóbulos rojos y causan anemia."
+            ),
+            BowlIngredient(
+                id = "bones",
+                name = "Huesos cocidos",
+                subtitle = "Sobras de pollo",
+                grams = 0,
+                isToxic = true,
+                feedback = "¡Riesgo! Los huesos cocidos se astillan y pueden lastimar su garganta o estómago."
+            ),
+            BowlIngredient(
+                id = "leftovers",
+                name = "Comida salada",
+                subtitle = "Frituras o salsas",
+                grams = 0,
+                isToxic = true,
+                feedback = "El exceso de sal, grasa y condimentos provoca malestar digestivo."
+            )
+        )
+    }
+
+    var currentGrams by remember(targetGrams) { mutableStateOf(0) }
+    var hasWater by remember(targetGrams) { mutableStateOf(false) }
+    var addedHistory by remember(targetGrams) { mutableStateOf(listOf<String>()) }
+    var feedbackMessage by remember(targetGrams) { mutableStateOf<String?>(null) }
+    var feedbackIsDanger by remember(targetGrams) { mutableStateOf(false) }
+    var bowlCompleted by remember(targetGrams) { mutableStateOf(false) }
+    var completedCount by rememberSaveable { mutableStateOf(0) }
+
+    val minAcceptable = (targetGrams - 15).coerceAtLeast(25)
+    val maxAcceptable = targetGrams + 15
+    val isOverfed = currentGrams > maxAcceptable
+    val isInRange = currentGrams in minAcceptable..maxAcceptable
+    val fillRatio = (currentGrams.toFloat() / targetGrams.coerceAtLeast(1)).coerceIn(0f, 1.25f)
+
+    SectionHeading("Simulador práctico")
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("idealBowlSimulatorCard"),
+        shape = RoundedCornerShape(24.dp),
+        border = BorderStroke(1.dp, PetBlue.copy(alpha = 0.25f)),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Surface(shape = RoundedCornerShape(14.dp), color = PetMint, modifier = Modifier.size(44.dp)) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Filled.Restaurant, contentDescription = null, tint = QuizCorrect, modifier = Modifier.size(22.dp))
+                    }
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        "Prepara el plato ideal",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = PetText,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        "Para $petName · $portionHint",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = PetSecondaryText
+                    )
+                }
+                Surface(shape = CircleShape, color = PetSky) {
+                    Text(
+                        "$completedCount listos",
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = PetBlue,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                color = when {
+                    bowlCompleted -> PetMint.copy(alpha = 0.65f)
+                    isOverfed || feedbackIsDanger -> PetPeach.copy(alpha = 0.65f)
+                    else -> PetSky.copy(alpha = 0.65f)
+                },
+                border = BorderStroke(
+                    1.dp,
+                    when {
+                        bowlCompleted -> QuizCorrect.copy(alpha = 0.35f)
+                        isOverfed || feedbackIsDanger -> MaterialTheme.colorScheme.error.copy(alpha = 0.3f)
+                        else -> PetBlue.copy(alpha = 0.2f)
+                    }
+                )
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        VisualPortionPlate(
+                            level = when {
+                                currentGrams <= 0 -> 1
+                                currentGrams < targetGrams -> 1
+                                currentGrams <= maxAcceptable -> 2
+                                else -> 3
+                            },
+                            modifier = Modifier.size(56.dp)
+                        )
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "Ración actual",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = PetText,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    "$currentGrams g / $targetGrams g",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = if (isOverfed) MaterialTheme.colorScheme.error else PetBlue,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                            LinearProgressIndicator(
+                                progress = { fillRatio.coerceIn(0f, 1f) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(8.dp)
+                                    .clip(CircleShape),
+                                color = when {
+                                    isOverfed -> MaterialTheme.colorScheme.error
+                                    isInRange -> QuizCorrect
+                                    else -> PetBlue
+                                },
+                                trackColor = Color.White
+                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = if (hasWater) PetMint else Color.White
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.WaterDrop,
+                                            contentDescription = null,
+                                            tint = if (hasWater) QuizCorrect else PetSecondaryText,
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                        Text(
+                                            if (hasWater) "Con agua fresca" else "Falta agua",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (hasWater) QuizCorrect else PetSecondaryText,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                                Surface(shape = CircleShape, color = Color.White) {
+                                    Text(
+                                        "Meta: $minAcceptable–$maxAcceptable g",
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = PetBlue,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (addedHistory.isNotEmpty()) {
+                        Text(
+                            "En el plato: ${addedHistory.joinToString(" · ")}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = PetText,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            feedbackMessage?.let { msg ->
+                FeedbackText(msg, isError = feedbackIsDanger || isOverfed)
+            }
+
+            Text(
+                "Toca los alimentos adecuados y evita los dañinos:",
+                style = MaterialTheme.typography.labelLarge,
+                color = PetText,
+                fontWeight = FontWeight.Bold
+            )
+
+            ingredients.chunked(2).forEach { rowItems ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    rowItems.forEach { item ->
+                        val isWaterSelected = item.isWater && hasWater
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable(enabled = !bowlCompleted) {
+                                    if (item.isToxic) {
+                                        feedbackIsDanger = true
+                                        feedbackMessage = item.feedback
+                                    } else if (item.isWater) {
+                                        hasWater = true
+                                        feedbackIsDanger = false
+                                        feedbackMessage = item.feedback
+                                        if (!addedHistory.contains("Agua fresca")) {
+                                            addedHistory = addedHistory + "Agua fresca"
+                                        }
+                                    } else {
+                                        val nextGrams = currentGrams + item.grams
+                                        currentGrams = nextGrams
+                                        addedHistory = addedHistory + item.name
+                                        if (nextGrams > maxAcceptable) {
+                                            feedbackIsDanger = true
+                                            feedbackMessage = "Te pasaste de la porción recomendada ($nextGrams g). Reinicia el plato para medir bien."
+                                        } else {
+                                            feedbackIsDanger = false
+                                            feedbackMessage = item.feedback
+                                        }
+                                    }
+                                },
+                            shape = RoundedCornerShape(16.dp),
+                            color = when {
+                                isWaterSelected -> PetMint
+                                else -> PetBackground
+                            },
+                            border = BorderStroke(
+                                1.dp,
+                                if (isWaterSelected) QuizCorrect.copy(alpha = 0.45f) else PetBorder
+                            )
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    item.name,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = PetText,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    item.subtitle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = PetSecondaryText,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        currentGrams = 0
+                        hasWater = false
+                        addedHistory = emptyList()
+                        feedbackMessage = null
+                        feedbackIsDanger = false
+                        bowlCompleted = false
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(50.dp)
+                ) {
+                    Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Vaciar plato", fontWeight = FontWeight.Bold)
+                }
+
+                Button(
+                    onClick = {
+                        when {
+                            !hasWater -> {
+                                feedbackIsDanger = true
+                                feedbackMessage = "No olvides agregar agua fresca antes de servir el plato."
+                            }
+                            currentGrams < minAcceptable -> {
+                                feedbackIsDanger = true
+                                feedbackMessage = "Aún falta comida ($currentGrams g). Llega al menos a $minAcceptable g."
+                            }
+                            isOverfed -> {
+                                feedbackIsDanger = true
+                                feedbackMessage = "Hay demasiada comida ($currentGrams g). Vacía el plato e intenta no pasarte de $maxAcceptable g."
+                            }
+                            else -> {
+                                bowlCompleted = true
+                                feedbackIsDanger = false
+                                completedCount += 1
+                                onSelectSuggestedPortion(suggestedLevel)
+                                feedbackMessage = "¡Plato perfecto para $petName ($currentGrams g + agua)! Porción recomendada lista para el dispensador."
+                            }
+                        }
+                    },
+                    enabled = !bowlCompleted && (currentGrams > 0 || hasWater),
+                    modifier = Modifier
+                        .weight(1.3f)
+                        .heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(50.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (bowlCompleted) QuizCorrect else PetBlue,
+                        contentColor = Color.White
+                    )
+                ) {
+                    Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (bowlCompleted) "¡Plato listo!" else "Servir plato", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
     }
 }
 
