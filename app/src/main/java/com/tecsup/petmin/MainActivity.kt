@@ -236,6 +236,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+
 class MainActivity : ComponentActivity() {
     private val missionLaunch = mutableStateOf<MealMissionLaunch?>(null)
     private val widgetLaunch = mutableStateOf(false)
@@ -652,6 +653,7 @@ private fun PetMinApp(
                 NavigationBar(containerColor = Color.White, tonalElevation = 0.dp) {
                     PetTab.entries.forEach { tab ->
                         val isSelected = selected == tab && !showDispenserConfig
+                        val hasDueChallengeBadge = tab == PetTab.Game && dueChallengeMeal != null
                         NavigationBarItem(
                             selected = isSelected,
                             onClick = {
@@ -659,7 +661,19 @@ private fun PetMinApp(
                                 showDispenserConfig = false
                             },
                             modifier = Modifier.testTag("tab${tab.name}"),
-                            icon = { Icon(tab.icon, contentDescription = null, modifier = Modifier.size(22.dp)) },
+                            icon = {
+                                Box(contentAlignment = Alignment.TopEnd) {
+                                    Icon(tab.icon, contentDescription = null, modifier = Modifier.size(22.dp))
+                                    if (hasDueChallengeBadge) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = MaterialTheme.colorScheme.error,
+                                            border = BorderStroke(1.5.dp, Color.White),
+                                            modifier = Modifier.size(9.dp)
+                                        ) {}
+                                    }
+                                }
+                            },
                             label = {
                                 Text(
                                     tab.title,
