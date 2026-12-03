@@ -1537,6 +1537,12 @@ private fun FeedingScreen(
 
     val dailyMeals = FeedingCalendarPlanner.mealsForDate(state.schedules, state.selectedDateEpochDay)
     val dailySummary = FeedingCalendarPlanner.dailySummary(dailyMeals)
+    val completedToday = dailyMeals.count { meal ->
+        state.missionHistory.any {
+            it.occurrenceId == FeedingOccurrenceEntity.idFor(meal.schedule.id, meal.scheduledAtEpochMillis) &&
+                    it.missionStatus == "COMPLETED"
+        }
+    }
 
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         Text(
@@ -1555,6 +1561,48 @@ private fun FeedingScreen(
                 color = PetBlue,
                 fontWeight = FontWeight.Bold
             )
+        }
+    }
+
+    if (dailyMeals.isNotEmpty()) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            color = Color.White,
+            border = BorderStroke(1.dp, PetBorder.copy(alpha = 0.7f))
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        "Avance de retos del día",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = PetText,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        "$completedToday de ${dailyMeals.size} completados",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = PetBlue,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                LinearProgressIndicator(
+                    progress = { completedToday.toFloat() / dailyMeals.size.coerceAtLeast(1) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(7.dp)
+                        .clip(CircleShape),
+                    color = QuizCorrect,
+                    trackColor = PetSky
+                )
+            }
         }
     }
 
