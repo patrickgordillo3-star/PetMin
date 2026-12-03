@@ -4,6 +4,23 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class VisualPortionTest {
+    @Test fun namedPresetsUseRelativeLevelsRatherThanOrdinalPositions() {
+        assertEquals(listOf(25, 50, 100), VisualPortion.Preset.entries.map { it.level })
+        assertEquals(listOf(750, 1500, 3000), VisualPortion.Preset.entries.map { VisualPortion.durationMillis(it.level, 3000) })
+        VisualPortion.Preset.entries.forEach { assertEquals(it.title, VisualPortion.label(it.level)) }
+    }
+
+    @Test fun displayedOpeningTimesUseExactlyTheSameDurationAsTheCommandAndRequireAConfirmedLimit() {
+        assertEquals("0,75 s", VisualPortion.openingTimeText(25, 3000))
+        assertEquals("1,5 s", VisualPortion.openingTimeText(50, 3000))
+        assertEquals("3 s", VisualPortion.openingTimeText(100, 3000))
+        assertEquals("0,25 s", VisualPortion.openingTimeText(25, 1000))
+        assertEquals("0,001 s", VisualPortion.openingTimeText(1, 1))
+        assertNull(VisualPortion.openingTimeText(25, null))
+        assertNull(VisualPortion.openingTimeText(null, 3000))
+        assertNull(VisualPortion.openingTimeText(0, 3000))
+        assertNull(VisualPortion.openingTimeText(25, 3001))
+    }
     @Test fun relativeLevelsChangeDurationWithinTheConfirmedDeviceLimit() {
         assertEquals(750, VisualPortion.durationMillis(25, 3_000))
         assertEquals(1_500, VisualPortion.durationMillis(50, 3_000))

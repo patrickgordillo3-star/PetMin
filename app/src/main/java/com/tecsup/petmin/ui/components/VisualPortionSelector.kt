@@ -29,25 +29,26 @@ import kotlin.math.sin
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun VisualPortionSelector(level: Int?, onChange: (Int) -> Unit, enabled: Boolean = true, title: String = "Cantidad a ojo") {
+fun VisualPortionSelector(level: Int?, onChange: (Int) -> Unit, enabled: Boolean = true, title: String = "Cantidad a ojo", maxOpenMs: Int? = null) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title, style = MaterialTheme.typography.titleMedium)
         VisualPortionPlate(level, Modifier.fillMaxWidth().height(145.dp).testTag("portionPlate"))
         Text("Desliza para ajustar la porción y el tiempo de apertura del servo.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf(25 to "Poca", 50 to "Media", 100 to "Mucha").forEach { (value, title) ->
+            VisualPortion.Preset.entries.forEach { preset ->
                 FilterChip(
-                    selected = level != null && VisualPortion.label(level) == title,
-                    onClick = { onChange(value) },
+                    selected = level != null && VisualPortion.label(level) == preset.title,
+                    onClick = { onChange(preset.level) },
                     enabled = enabled,
-                    label = { Text(title) },
-                    modifier = Modifier.weight(1f).testTag("portion$title")
+                    label = { Text(preset.title) },
+                    modifier = Modifier.weight(1f).testTag("portion${preset.title}")
                 )
             }
         }
         Text(level?.let { "Porción ${VisualPortion.label(it).lowercase()} · ajuste fino $it" }
             ?: "Elige una porción para comenzar", style = MaterialTheme.typography.bodyMedium)
+        PortionOpeningTime(level, maxOpenMs)
         Slider(
             value = (level ?: 50).toFloat(), onValueChange = { onChange(it.roundToInt()) },
             valueRange = 1f..100f, enabled = enabled, modifier = Modifier.testTag("portionSlider"),

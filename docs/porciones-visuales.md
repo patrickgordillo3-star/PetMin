@@ -1,5 +1,19 @@
 # Porciones visuales ajustables
 
+## Coherencia de tiempos entre juego y comidas (3 de diciembre de 2026)
+
+Se detectó una regresión en el selector compacto del reto libre: enviaba niveles 1, 2 y 3 para Poca, Media y Mucha. La fórmula del dispositivo interpreta niveles de 1 a 100; con un máximo confirmado de 3000 ms, aquellos valores solicitaban solo 30, 60 y 90 ms.
+
+Los dos selectores usan ahora `VisualPortion.Preset`: Poca=25, Media=50 y Mucha=100. Con el mismo máximo de 3000 ms solicitan 750, 1500 y 3000 ms. La fórmula y el límite del firmware no se modificaron. Los ajustes finos conservan su rango y su cálculo; no se convierten automáticamente niveles guardados.
+
+`PortionOpeningTime` muestra el tiempo solicitado usando exactamente `VisualPortion.durationMillis`, igual que MQTT y el plan automático. Solo calcula la vista previa con el límite confirmado en telemetría reciente. Sin esa confirmación, solicita conectar el ESP32. La vista previa aparece en reto libre, prueba manual y editores de comidas y del plan. No afirma que la duración física ni la entrega de alimento hayan sido medidas.
+
+El simulador incorporado por la rama usaba mediciones y una supuesta ración según especie/edad para sugerir niveles al reto real. Se reemplazó por una práctica visual independiente: no determina raciones ni cambia la selección del dispensador. Así se conserva la modalidad exclusivamente visual y se evita que un resultado educativo determine una apertura física.
+
+Archivos de esta corrección: `VisualPortion.kt`, `VisualPortionSelector.kt`, `CompactFreePortionSelector.kt`, `PortionOpeningTime.kt`, `DispenserTestPanel.kt`, `MainActivity.kt`, `VisualPortionTest.kt` y `CompactFreePortionSelectorTest.kt`. El nuevo test de interfaz pulsa los botones reales del selector del juego y comprueba los niveles y tiempos, incluida la ausencia de un límite confirmado.
+
+Verificado: 209 pruebas unitarias aprobadas; APK y pruebas instrumentadas compilados; lint sin errores y con 51 advertencias; migración SQLite verificada. Se instaló `build/apk/PetMin-tiempos-porcion-corregidos-debug.apk` mediante `adb install -r` en el teléfono conectado, con resultado `Success`, conservando sus datos. El usuario indicó «instala pero luego probaré»: no se ejecutaron las pruebas instrumentadas ni pruebas físicas, y no se enviaron órdenes al servo. El firmware y sus parámetros no se modificaron.
+
 ## Modalidad única de porciones visuales (2 de diciembre de 2026)
 
 Se retiraron los campos de medición anteriores del modelo, formularios, ViewModels, validaciones, misiones, calendario, notificaciones, intents y widget. Las entidades Room solo conservan `portionLevel` para la porción. La interfaz usa Poca, Media, Mucha y el nivel visual ajustable; el servo continúa controlándose por duración de apertura.

@@ -102,6 +102,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDefaults
@@ -206,6 +207,7 @@ import com.tecsup.petmin.ui.components.PetDog
 import com.tecsup.petmin.ui.components.PetMinLogo
 import com.tecsup.petmin.ui.components.PetMinWelcome
 import com.tecsup.petmin.ui.components.VisualPortionPlate
+import com.tecsup.petmin.ui.components.CompactFreePortionSelector
 import com.tecsup.petmin.ui.components.VisualPortionSelector
 import com.tecsup.petmin.ui.maps.PetMapsHomeCard
 import com.tecsup.petmin.ui.theme.PetBackground
@@ -819,6 +821,8 @@ private fun ScreenContent(
     mqttMonitor: MqttViewModel,
     accountControls: MqttControlsState
 ) {
+    val dispenserState by mqttMonitor.state.collectAsStateWithLifecycle()
+    val maxOpenMs = dispenserState.maxOpenMs.takeIf { dispenserState.canControlPortion(System.currentTimeMillis()) }
     val screenScrollState = rememberScrollState()
     LaunchedEffect(tab, showDispenserConfig) {
         screenScrollState.scrollTo(0)
@@ -879,6 +883,7 @@ private fun ScreenContent(
                 automaticState = automaticState
             )
             PetTab.Feeding -> FeedingScreen(
+                maxOpenMs = maxOpenMs,
                 state = feedingState,
                 automaticState = automaticState,
                 onSyncAutomatic = onSyncAutomatic,
@@ -919,6 +924,7 @@ private fun ScreenContent(
             PetTab.Game -> {
                 val testInProgress = accountControls.testInProgress
                 LearningGameScreen(
+                maxOpenMs = maxOpenMs,
                     state = learnState,
                     profileState = profileState,
                     testInProgress = testInProgress,
@@ -1421,6 +1427,7 @@ private fun DailyPetCareTipsRow(onOpenActivities: () -> Unit) {
 
 @Composable
 private fun FeedingScreen(
+    maxOpenMs: Int?,
     state: FeedingUiState,
     automaticState: AutomaticFeedingUiState,
     onSyncAutomatic: () -> Unit,
@@ -1644,6 +1651,7 @@ private fun FeedingScreen(
 
     if (state.isPlanOpen) {
         FeedingPlanBottomSheet(
+                maxOpenMs = maxOpenMs,
             state = state,
             onCount = onPlanCount,
             onCustomize = onPlanCustomize,
@@ -1657,6 +1665,7 @@ private fun FeedingScreen(
         )
     } else if (state.isFormOpen) {
         FeedingScheduleBottomSheet(
+                maxOpenMs = maxOpenMs,
             state = state,
             onNameChange = onNameChange,
             onTimeChange = onTimeChange,
@@ -1920,6 +1929,7 @@ private fun CalendarMealCard(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FeedingScheduleBottomSheet(
+    maxOpenMs: Int?,
     state: FeedingUiState,
     onNameChange: (String) -> Unit,
     onTimeChange: (String) -> Unit,
@@ -2072,7 +2082,7 @@ private fun FeedingScheduleBottomSheet(
                         }
                     }
                 }
-                VisualPortionSelector(state.portionLevel, onPortionChange, title = "Porción de esta comida")
+                VisualPortionSelector(state.portionLevel, onPortionChange, title = "Porción de esta comida", maxOpenMs = maxOpenMs)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(if (state.draftIsActive) "Rutina activa" else "Rutina pausada", style = MaterialTheme.typography.bodyMedium, color = PetText)
                     Switch(checked = state.draftIsActive, onCheckedChange = onDraftActiveChange)
@@ -2114,6 +2124,7 @@ private fun FeedingScheduleBottomSheet(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FeedingPlanBottomSheet(
+    maxOpenMs: Int?,
     state: FeedingUiState,
     onCount: (Int) -> Unit,
     onCustomize: () -> Unit,
@@ -2176,6 +2187,7 @@ private fun FeedingPlanBottomSheet(
                         state.planMeals.forEachIndexed { index, draft ->
                             key(draft.draftId) {
                                 PlanMealEditorCard(
+                maxOpenMs = maxOpenMs,
                                     index = index,
                                     draft = draft,
                                     selectedDate = state.selectedDateEpochDay,
@@ -2243,6 +2255,7 @@ private fun FeedingPlanBottomSheet(
 
 @Composable
 private fun PlanMealEditorCard(
+    maxOpenMs: Int?,
     index: Int,
     draft: FeedingPlanMealDraft,
     selectedDate: Long,
@@ -2352,7 +2365,7 @@ private fun PlanMealEditorCard(
                 )
             }
             ChallengeAdvanceSelector(draft.notificationLeadMinutes) { minutes -> onChange { copy(notificationLeadMinutes = minutes) } }
-            VisualPortionSelector(draft.portionLevel, { level -> onChange { copy(portionLevel = level) } }, title = "Porción de esta comida")
+            VisualPortionSelector(draft.portionLevel, { level -> onChange { copy(portionLevel = level) } }, title = "Porción de esta comida", maxOpenMs = maxOpenMs)
             TextButton(onClick = { onChange { copy(advancedOpen = !advancedOpen) } }) {
                 Text(if (draft.advancedOpen) "Ocultar opciones avanzadas" else "Opciones avanzadas")
             }
@@ -3345,6 +3358,7 @@ private fun AnimatedPetIaBubble(modifier: Modifier, state: LearnUiState) {
 
 @Composable
 private fun LearningGameScreen(
+    maxOpenMs: Int?,
     state: LearnUiState,
     profileState: PetProfileUiState,
     testInProgress: Boolean,
@@ -3497,6 +3511,7 @@ private fun LearningGameScreen(
                         }
                         if (state.mission == null && state.canCheckFreeOpening) {
                             CompactFreePortionSelector(
+                                maxOpenMs = maxOpenMs,
                                 selectedLevel = state.freeQuizPortionLevel,
                                 enabled = !state.servoInProgress && !testInProgress,
                                 onSelect = onFreeQuizPortionChange
@@ -3614,6 +3629,7 @@ private fun LearningGameScreen(
 
                 if (state.mission == null) {
                     CompactFreePortionSelector(
+                                maxOpenMs = maxOpenMs,
                         selectedLevel = state.freeQuizPortionLevel,
                         enabled = !state.servoInProgress && !testInProgress,
                         onSelect = onFreeQuizPortionChange
@@ -3670,7 +3686,7 @@ private fun LearningGameScreen(
                         fontWeight = FontWeight.ExtraBold
                     )
                     Text(
-                        if (showSecondGame) "Ocultar simulador de plato ideal" else "Toca para abrir el segundo juego",
+                        if (showSecondGame) "Ocultar práctica de porciones" else "Toca para abrir el segundo juego",
                         style = MaterialTheme.typography.bodySmall,
                         color = PetSecondaryText
                     )
@@ -3690,14 +3706,7 @@ private fun LearningGameScreen(
         exit = fadeOut() + shrinkVertically()
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            IdealBowlSimulatorSection(
-                profileState = profileState,
-                onSelectSuggestedPortion = { level ->
-                    if (state.mission == null && !state.servoInProgress && !testInProgress) {
-                        onFreeQuizPortionChange(level)
-                    }
-                }
-            )
+            IdealBowlSimulatorSection(profileState = profileState)
         }
     }
 
@@ -3708,510 +3717,34 @@ private fun LearningGameScreen(
     }
 }
 
-private data class BowlIngredient(
-    val id: String,
-    val name: String,
-    val subtitle: String,
-    val grams: Int,
-    val isWater: Boolean = false,
-    val isToxic: Boolean = false,
-    val feedback: String
-)
-
 @Composable
-private fun IdealBowlSimulatorSection(
-    profileState: PetProfileUiState,
-    onSelectSuggestedPortion: (Int) -> Unit
-) {
-    val pet = profileState.profile
-    val petName = pet?.name?.takeIf { it.isNotBlank() } ?: "tu mascota"
-    val isCat = pet?.species?.contains("gato", ignoreCase = true) == true
-    val ageYears = pet?.ageYears
-
-    val (targetGrams, portionHint, suggestedLevel) = remember(isCat, ageYears) {
-        when {
-            isCat && (ageYears != null && ageYears < 1) -> Triple(45, "Gatito · Ración ligera", 1)
-            isCat -> Triple(65, "Gato adulto · Ración equilibrada", 1)
-            ageYears != null && ageYears < 1 -> Triple(90, "Cachorro · Energía en crecimiento", 2)
-            ageYears != null && ageYears >= 8 -> Triple(100, "Perro senior · Digestión suave", 2)
-            else -> Triple(120, "Perro adulto · Ración estándar", 2)
-        }
-    }
-
-    val ingredients = remember {
-        listOf(
-            BowlIngredient(
-                id = "kibble_50",
-                name = "Croquetas +50 g",
-                subtitle = "Alimento balanceado",
-                grams = 50,
-                feedback = "Excelente base nutritiva con proteínas y vitaminas."
-            ),
-            BowlIngredient(
-                id = "kibble_25",
-                name = "Croquetas +25 g",
-                subtitle = "Ajuste fino de ración",
-                grams = 25,
-                feedback = "Ideal para completar los gramos exactos sin sobrealimentar."
-            ),
-            BowlIngredient(
-                id = "snack_15",
-                name = "Premio natural +15 g",
-                subtitle = "Zanahoria o manzana",
-                grams = 15,
-                feedback = "Snack saludable rico en fibra y bajo en calorías."
-            ),
-            BowlIngredient(
-                id = "water",
-                name = "Agua fresca",
-                subtitle = "Bebedero limpio",
-                grams = 0,
-                isWater = true,
-                feedback = "¡Muy bien! El agua limpia siempre debe acompañar su comida."
-            ),
-            BowlIngredient(
-                id = "chocolate",
-                name = "Chocolate",
-                subtitle = "Dulce casero",
-                grams = 0,
-                isToxic = true,
-                feedback = "¡Peligro! El chocolate contiene teobromina, muy tóxica para perros y gatos."
-            ),
-            BowlIngredient(
-                id = "onion",
-                name = "Cebolla o ajo",
-                subtitle = "Condimento de cocina",
-                grams = 0,
-                isToxic = true,
-                feedback = "¡Cuidado! La cebolla y el ajo dañan sus glóbulos rojos y causan anemia."
-            ),
-            BowlIngredient(
-                id = "bones",
-                name = "Huesos cocidos",
-                subtitle = "Sobras de pollo",
-                grams = 0,
-                isToxic = true,
-                feedback = "¡Riesgo! Los huesos cocidos se astillan y pueden lastimar su garganta o estómago."
-            ),
-            BowlIngredient(
-                id = "leftovers",
-                name = "Comida salada",
-                subtitle = "Frituras o salsas",
-                grams = 0,
-                isToxic = true,
-                feedback = "El exceso de sal, grasa y condimentos provoca malestar digestivo."
-            )
-        )
-    }
-
-    var currentGrams by remember(targetGrams) { mutableStateOf(0) }
-    var hasWater by remember(targetGrams) { mutableStateOf(false) }
-    var addedHistory by remember(targetGrams) { mutableStateOf(listOf<String>()) }
-    var feedbackMessage by remember(targetGrams) { mutableStateOf<String?>(null) }
-    var feedbackIsDanger by remember(targetGrams) { mutableStateOf(false) }
-    var bowlCompleted by remember(targetGrams) { mutableStateOf(false) }
-    var completedCount by rememberSaveable { mutableStateOf(0) }
-
-    val minAcceptable = (targetGrams - 15).coerceAtLeast(25)
-    val maxAcceptable = targetGrams + 15
-    val isOverfed = currentGrams > maxAcceptable
-    val isInRange = currentGrams in minAcceptable..maxAcceptable
-    val fillRatio = (currentGrams.toFloat() / targetGrams.coerceAtLeast(1)).coerceIn(0f, 1.25f)
-
-    SectionHeading("Simulador práctico")
-
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("idealBowlSimulatorCard"),
-        shape = RoundedCornerShape(24.dp),
-        border = BorderStroke(1.dp, PetBlue.copy(alpha = 0.25f)),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Surface(shape = RoundedCornerShape(14.dp), color = PetMint, modifier = Modifier.size(44.dp)) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Filled.Restaurant, contentDescription = null, tint = QuizCorrect, modifier = Modifier.size(22.dp))
-                    }
-                }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        "Prepara el plato ideal",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = PetText,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                    Text(
-                        "Para $petName · $portionHint",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = PetSecondaryText
-                    )
-                }
-                Surface(shape = CircleShape, color = PetSky) {
-                    Text(
-                        "$completedCount listos",
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = PetBlue,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                color = when {
-                    bowlCompleted -> PetMint.copy(alpha = 0.65f)
-                    isOverfed || feedbackIsDanger -> PetPeach.copy(alpha = 0.65f)
-                    else -> PetSky.copy(alpha = 0.65f)
-                },
-                border = BorderStroke(
-                    1.dp,
-                    when {
-                        bowlCompleted -> QuizCorrect.copy(alpha = 0.35f)
-                        isOverfed || feedbackIsDanger -> MaterialTheme.colorScheme.error.copy(alpha = 0.3f)
-                        else -> PetBlue.copy(alpha = 0.2f)
-                    }
-                )
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        VisualPortionPlate(
-                            level = when {
-                                currentGrams <= 0 -> 1
-                                currentGrams < targetGrams -> 1
-                                currentGrams <= maxAcceptable -> 2
-                                else -> 3
-                            },
-                            modifier = Modifier.size(56.dp)
-                        )
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    "Ración actual",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = PetText,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    "$currentGrams g / $targetGrams g",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = if (isOverfed) MaterialTheme.colorScheme.error else PetBlue,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                            }
-                            LinearProgressIndicator(
-                                progress = { fillRatio.coerceIn(0f, 1f) },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(8.dp)
-                                    .clip(CircleShape),
-                                color = when {
-                                    isOverfed -> MaterialTheme.colorScheme.error
-                                    isInRange -> QuizCorrect
-                                    else -> PetBlue
-                                },
-                                trackColor = Color.White
-                            )
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = if (hasWater) PetMint else Color.White
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Icon(
-                                            Icons.Filled.WaterDrop,
-                                            contentDescription = null,
-                                            tint = if (hasWater) QuizCorrect else PetSecondaryText,
-                                            modifier = Modifier.size(12.dp)
-                                        )
-                                        Text(
-                                            if (hasWater) "Con agua fresca" else "Falta agua",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (hasWater) QuizCorrect else PetSecondaryText,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
-                                Surface(shape = CircleShape, color = Color.White) {
-                                    Text(
-                                        "Meta: $minAcceptable–$maxAcceptable g",
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = PetBlue,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    if (addedHistory.isNotEmpty()) {
-                        Text(
-                            "En el plato: ${addedHistory.joinToString(" · ")}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = PetText,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-
-            feedbackMessage?.let { msg ->
-                FeedbackText(msg, isError = feedbackIsDanger || isOverfed)
-            }
-
-            Text(
-                "Toca los alimentos adecuados y evita los dañinos:",
-                style = MaterialTheme.typography.labelLarge,
-                color = PetText,
-                fontWeight = FontWeight.Bold
-            )
-
-            ingredients.chunked(2).forEach { rowItems ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    rowItems.forEach { item ->
-                        val isWaterSelected = item.isWater && hasWater
-                        Surface(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(16.dp))
-                                .clickable(enabled = !bowlCompleted) {
-                                    if (item.isToxic) {
-                                        feedbackIsDanger = true
-                                        feedbackMessage = item.feedback
-                                    } else if (item.isWater) {
-                                        hasWater = true
-                                        feedbackIsDanger = false
-                                        feedbackMessage = item.feedback
-                                        if (!addedHistory.contains("Agua fresca")) {
-                                            addedHistory = addedHistory + "Agua fresca"
-                                        }
-                                    } else {
-                                        val nextGrams = currentGrams + item.grams
-                                        currentGrams = nextGrams
-                                        addedHistory = addedHistory + item.name
-                                        if (nextGrams > maxAcceptable) {
-                                            feedbackIsDanger = true
-                                            feedbackMessage = "Te pasaste de la porción recomendada ($nextGrams g). Reinicia el plato para medir bien."
-                                        } else {
-                                            feedbackIsDanger = false
-                                            feedbackMessage = item.feedback
-                                        }
-                                    }
-                                },
-                            shape = RoundedCornerShape(16.dp),
-                            color = when {
-                                isWaterSelected -> PetMint
-                                else -> PetBackground
-                            },
-                            border = BorderStroke(
-                                1.dp,
-                                if (isWaterSelected) QuizCorrect.copy(alpha = 0.45f) else PetBorder
-                            )
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                Text(
-                                    item.name,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = PetText,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    item.subtitle,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = PetSecondaryText,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedButton(
-                    onClick = {
-                        currentGrams = 0
-                        hasWater = false
-                        addedHistory = emptyList()
-                        feedbackMessage = null
-                        feedbackIsDanger = false
-                        bowlCompleted = false
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp),
-                    shape = RoundedCornerShape(50.dp)
-                ) {
-                    Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(17.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Vaciar plato", fontWeight = FontWeight.Bold)
-                }
-
-                Button(
-                    onClick = {
-                        when {
-                            !hasWater -> {
-                                feedbackIsDanger = true
-                                feedbackMessage = "No olvides agregar agua fresca antes de servir el plato."
-                            }
-                            currentGrams < minAcceptable -> {
-                                feedbackIsDanger = true
-                                feedbackMessage = "Aún falta comida ($currentGrams g). Llega al menos a $minAcceptable g."
-                            }
-                            isOverfed -> {
-                                feedbackIsDanger = true
-                                feedbackMessage = "Hay demasiada comida ($currentGrams g). Vacía el plato e intenta no pasarte de $maxAcceptable g."
-                            }
-                            else -> {
-                                bowlCompleted = true
-                                feedbackIsDanger = false
-                                completedCount += 1
-                                onSelectSuggestedPortion(suggestedLevel)
-                                feedbackMessage = "¡Plato perfecto para $petName ($currentGrams g + agua)! Porción recomendada lista para el dispensador."
-                            }
-                        }
-                    },
-                    enabled = !bowlCompleted && (currentGrams > 0 || hasWater),
-                    modifier = Modifier
-                        .weight(1.3f)
-                        .heightIn(min = 48.dp),
-                    shape = RoundedCornerShape(50.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (bowlCompleted) QuizCorrect else PetBlue,
-                        contentColor = Color.White
-                    )
-                ) {
-                    Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (bowlCompleted) "¡Plato listo!" else "Servir plato", fontWeight = FontWeight.Bold)
-                }
+private fun IdealBowlSimulatorSection(profileState: PetProfileUiState) {
+    val petName = profileState.profile?.name?.takeIf { it.isNotBlank() } ?: "tu mascota"
+    var practiceLevel by remember { mutableStateOf<Int?>(null) }
+    var checkedWater by remember { mutableStateOf(false) }
+    var completed by remember { mutableStateOf(false) }
+    ContentCard(containerColor = Color.White) {
+        Text("Practica con el plato de $petName", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("Explora las porciones y recuerda revisar el agua con una persona adulta. La familia elige la porción real.",
+            style = MaterialTheme.typography.bodySmall, color = PetSecondaryText)
+        VisualPortionPlate(practiceLevel, Modifier.fillMaxWidth().height(145.dp).testTag("idealBowlSimulatorCard"))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            VisualPortion.Preset.entries.forEach { preset ->
+                FilterChip(selected = practiceLevel == preset.level,
+                    onClick = { practiceLevel = preset.level; completed = false },
+                    label = { Text(preset.title) }, modifier = Modifier.weight(1f))
             }
         }
-    }
-}
-
-@Composable
-private fun CompactFreePortionSelector(
-    selectedLevel: Int?,
-    enabled: Boolean,
-    onSelect: (Int) -> Unit
-) {
-    val options = remember {
-        listOf(
-            1 to "Poca",
-            2 to "Media",
-            3 to "Mucha"
-        )
-    }
-
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = Color.White,
-        border = BorderStroke(1.dp, PetBorder)
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    "Porción del reto libre",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = PetText,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    when (selectedLevel) {
-                        1 -> "Seleccionada: Poca"
-                        2 -> "Seleccionada: Media"
-                        3 -> "Seleccionada: Mucha"
-                        else -> "Elige al terminar"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = PetBlue,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                options.forEach { (level, label) ->
-                    val isSelected = selectedLevel == level
-                    FilterChip(
-                        selected = isSelected,
-                        onClick = { onSelect(level) },
-                        enabled = enabled,
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(14.dp),
-                        label = {
-                            Text(
-                                label,
-                                modifier = Modifier.fillMaxWidth(),
-                                textAlign = TextAlign.Center,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                            )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            containerColor = PetBackground,
-                            labelColor = PetText,
-                            selectedContainerColor = PetBlue,
-                            selectedLabelColor = Color.White
-                        )
-                    )
-                }
-            }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = checkedWater, onCheckedChange = { checkedWater = it; completed = false })
+            Text("Recordaré revisar su agua", style = MaterialTheme.typography.bodyMedium)
         }
+        Button(onClick = { completed = true }, enabled = practiceLevel != null && checkedWater) {
+            Text("Completar práctica")
+        }
+        if (completed) Text("¡Práctica completada!", color = QuizCorrect)
+        Text("Actividad de práctica: no cambia las comidas ni solicita aperturas del dispensador.",
+            style = MaterialTheme.typography.bodySmall, color = PetSecondaryText)
     }
 }
 
