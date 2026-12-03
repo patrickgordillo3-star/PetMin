@@ -1871,8 +1871,15 @@ private fun CalendarMealCard(
 ) {
     val schedule = meal.schedule
     ContentCard(containerColor = Color.White) {
+    val isCompleted = mission?.missionStatus == "COMPLETED"
+    ContentCard(containerColor = if (isCompleted) PetMint.copy(alpha = 0.28f) else Color.White) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.width(4.dp).height(88.dp).background(if (schedule.isActive) PetBlue else PetBorder, RoundedCornerShape(50)))
+            Box(
+                Modifier
+                    .width(4.dp)
+                    .height(88.dp)
+                    .background(if (isCompleted) QuizCorrect else if (schedule.isActive) PetBlue else PetBorder, RoundedCornerShape(50))
+            )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Surface(shape = CircleShape, color = PetSky) {
@@ -1888,17 +1895,25 @@ private fun CalendarMealCard(
                         shape = CircleShape,
                         color = if (schedule.isActive) PetMint else PetBackground
                     ) {
-                        Text(
-                            when {
-                                !schedule.isActive -> "Pausada"
-                                mission?.missionStatus == "COMPLETED" -> "Completada"
-                                else -> "Activa"
-                            },
+                        Row(
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (schedule.isActive) QuizCorrect else PetSecondaryText,
-                            fontWeight = FontWeight.Bold
-                        )
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            if (isCompleted) {
+                                Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = QuizCorrect, modifier = Modifier.size(13.dp))
+                            }
+                            Text(
+                                when {
+                                    !schedule.isActive -> "Pausada"
+                                    isCompleted -> "Completada"
+                                    else -> "Activa"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (schedule.isActive) QuizCorrect else PetSecondaryText,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
                 Text(schedule.name, style = MaterialTheme.typography.titleMedium, color = PetText, fontWeight = FontWeight.Bold)
@@ -1914,7 +1929,7 @@ private fun CalendarMealCard(
                         else -> "Reto disponible"
                     },
                     style = MaterialTheme.typography.labelSmall,
-                    color = PetBlue,
+                    color = if (isCompleted) QuizCorrect else PetBlue,
                     fontWeight = FontWeight.SemiBold
                 )
             }
