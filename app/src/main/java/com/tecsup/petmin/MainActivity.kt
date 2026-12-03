@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -23,6 +24,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -70,11 +72,15 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.LocalHospital
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Park
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
@@ -83,6 +89,7 @@ import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -132,7 +139,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -1039,28 +1050,10 @@ private fun HomeScreen(
         }
     }
 
-    // 3. Accesos rápidos: Pet IA y Juego
-    SectionHeading("Asistente y retos")
+    // 3. Sección Pet Maps (lista para integrar el SDK de Google Maps)
+    SectionHeading("Pet Maps")
 
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        HomeFeatureCard(
-            modifier = Modifier.weight(1f).testTag("homeLearn"),
-            badge = "Pet IA",
-            title = "Aprender",
-            subtitle = "Consulta con Pet IA",
-            icon = Icons.Filled.AutoAwesome,
-            accentBg = PetMint
-        ) { onNavigate(PetTab.Learn) }
-
-        HomeFeatureCard(
-            modifier = Modifier.weight(1f).testTag("homeGame"),
-            badge = if (!learnState.progressLoading && learnState.progressErrorMessage == null) "${learnState.totalPoints} pts" else "Retos",
-            title = "Juego",
-            subtitle = "Responde y gana",
-            icon = Icons.Filled.SportsEsports,
-            accentBg = PetLemon
-        ) { onNavigate(PetTab.Game) }
-    }
+    PetMapsHomeCard()
 
     // 4. Panel consolidado M3 de actividad y estado
     SectionHeading("Estado general")
@@ -1142,21 +1135,30 @@ private fun HomeScreen(
 }
 
 @Composable
-private fun HomeFeatureCard(
-    modifier: Modifier = Modifier,
-    badge: String,
-    title: String,
-    subtitle: String,
-    icon: ImageVector,
-    accentBg: Color,
-    onClick: () -> Unit
-) {
+private fun PetMapsHomeCard() {
+    val context = LocalContext.current
+    val openMapsQuery: (String) -> Unit = { query ->
+        val uri = Uri.parse("geo:0,0?q=${Uri.encode(query)}")
+        val mapIntent = Intent(Intent.ACTION_VIEW, uri).apply {
+            setPackage("com.google.android.apps.maps")
+        }
+        runCatching { context.startActivity(mapIntent) }
+            .onFailure {
+                val fallback = Intent(
+                    Intent.ACTION_VIEW,
+                    Uri.parse("https://www.google.com/maps/search/?api=1&query=${Uri.encode(query)}")
+                )
+                runCatching { context.startActivity(fallback) }
+            }
+    }
+
     Card(
-        modifier = modifier
-            .heightIn(min = 148.dp)
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(22.dp),
-        border = BorderStroke(1.dp, PetBorder.copy(alpha = 0.75f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { openMapsQuery("veterinarias y parques para perros cerca de mi") }
+            .testTag("homePetMapsCard"),
+        shape = RoundedCornerShape(24.dp),
+        border = BorderStroke(1.dp, PetBlue.copy(alpha = 0.22f)),
         colors = CardDefaults.cardColors(containerColor = Color.White),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
@@ -1164,36 +1166,213 @@ private fun HomeFeatureCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+            // Vista previa visual del mapa (aquí irá el composable GoogleMap con tu API Key)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(142.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Color(0xFFEAF4FB))
             ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val w = size.width
+                    val h = size.height
+
+                    // Áreas verdes (parques)
+                    drawRoundRect(
+                        color = Color(0xFFD5F2E3),
+                        topLeft = Offset(w * 0.06f, h * 0.14f),
+                        size = Size(w * 0.28f, h * 0.34f),
+                        cornerRadius = CornerRadius(24f, 24f)
+                    )
+                    drawRoundRect(
+                        color = Color(0xFFD5F2E3),
+                        topLeft = Offset(w * 0.68f, h * 0.52f),
+                        size = Size(w * 0.26f, h * 0.36f),
+                        cornerRadius = CornerRadius(24f, 24f)
+                    )
+
+                    // Calles principales y secundarias
+                    val roadColor = Color.White
+                    drawLine(roadColor, Offset(0f, h * 0.35f), Offset(w, h * 0.62f), strokeWidth = 14f)
+                    drawLine(roadColor, Offset(w * 0.22f, 0f), Offset(w * 0.48f, h), strokeWidth = 12f)
+                    drawLine(roadColor, Offset(w * 0.72f, 0f), Offset(w * 0.56f, h), strokeWidth = 10f)
+                    drawLine(
+                        color = Color(0xFF93C5FD),
+                        start = Offset(w * 0.25f, h * 0.75f),
+                        end = Offset(w * 0.66f, h * 0.32f),
+                        strokeWidth = 6f,
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(16f, 12f), 0f)
+                    )
+                }
+
+                // Badge superior izquierdo
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = accentBg,
-                    modifier = Modifier.size(44.dp)
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(10.dp),
+                    shape = CircleShape,
+                    color = Color.White.copy(alpha = 0.95f),
+                    shadowElevation = 1.dp
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(icon, contentDescription = null, tint = PetBlue, modifier = Modifier.size(22.dp))
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            Icons.Filled.Explore,
+                            contentDescription = null,
+                            tint = PetBlue,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            "GOOGLE MAPS",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = PetBlue,
+                            fontWeight = FontWeight.ExtraBold
+                        )
                     }
                 }
-                Surface(shape = CircleShape, color = PetSky) {
+
+                // Marcador central destacado
+                Surface(
+                    modifier = Modifier.align(Alignment.Center),
+                    shape = CircleShape,
+                    color = PetBlue,
+                    border = BorderStroke(3.dp, Color.White),
+                    shadowElevation = 4.dp
+                ) {
+                    Box(
+                        modifier = Modifier.size(42.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Filled.LocationOn,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                }
+
+                // Etiqueta inferior derecha
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(10.dp),
+                    shape = CircleShape,
+                    color = PetMint
+                ) {
                     Text(
-                        badge,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                        "Lugares pet-friendly",
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                         style = MaterialTheme.typography.labelSmall,
-                        color = PetBlue,
-                        fontWeight = FontWeight.ExtraBold
+                        color = QuizCorrect,
+                        fontWeight = FontWeight.Bold
                     )
                 }
             }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, style = MaterialTheme.typography.titleMedium, color = PetText, fontWeight = FontWeight.ExtraBold)
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = PetSecondaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+
+            // Título y botón de acción
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        "Explora lugares cercanos",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = PetText,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        "Veterinarias, parques y tiendas cerca de ti",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = PetSecondaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Surface(
+                    shape = CircleShape,
+                    color = PetSky,
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = "Abrir Pet Maps",
+                            tint = PetBlue,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
             }
+
+            // Accesos rápidos por categoría
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                PetMapQuickChip(
+                    modifier = Modifier.weight(1f),
+                    label = "Veterinarias",
+                    icon = Icons.Filled.LocalHospital,
+                    bgColor = PetSky
+                ) { openMapsQuery("veterinaria cerca de mi") }
+
+                PetMapQuickChip(
+                    modifier = Modifier.weight(1f),
+                    label = "Parques",
+                    icon = Icons.Filled.Park,
+                    bgColor = PetMint
+                ) { openMapsQuery("parque para perros cerca de mi") }
+
+                PetMapQuickChip(
+                    modifier = Modifier.weight(1f),
+                    label = "Tiendas",
+                    icon = Icons.Filled.Storefront,
+                    bgColor = PetLemon
+                ) { openMapsQuery("pet shop tienda de mascotas cerca de mi") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PetMapQuickChip(
+    modifier: Modifier = Modifier,
+    label: String,
+    icon: ImageVector,
+    bgColor: Color,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(14.dp),
+        color = bgColor.copy(alpha = 0.75f),
+        border = BorderStroke(1.dp, PetBorder.copy(alpha = 0.6f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)
+        ) {
+            Icon(icon, contentDescription = null, tint = PetBlue, modifier = Modifier.size(15.dp))
+            Text(
+                label,
+                style = MaterialTheme.typography.labelSmall,
+                color = PetText,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
