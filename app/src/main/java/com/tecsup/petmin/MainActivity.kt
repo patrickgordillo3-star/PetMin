@@ -1842,6 +1842,21 @@ private fun FeedingMonthlyCalendar(
                 }
             }
         }
+        HorizontalDivider(color = PetBorder.copy(alpha = 0.5f))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(PetCyan))
+                Text("Comida activa", style = MaterialTheme.typography.labelSmall, color = PetSecondaryText)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(PetBorder))
+                Text("Pausada", style = MaterialTheme.typography.labelSmall, color = PetSecondaryText)
+            }
+        }
     }
 }
 
